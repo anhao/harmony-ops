@@ -89,6 +89,8 @@ harmony-ops config import service-account /path/to/private.json --scope global
 harmony-ops config import api-client /path/to/developer-api-client.json --scope project
 harmony-ops config resolve api-client
 harmony-ops config import certificate /path/to/release.cer --scope global
+harmony-ops config import keystore /path/to/release.p12 --scope global
+harmony-ops config resolve keystore release.p12
 harmony-ops config import profile /path/to/app-release.p7b
 harmony-ops config resolve service-account
 harmony-ops config resolve certificate release.cer

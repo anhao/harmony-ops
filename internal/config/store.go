@@ -53,16 +53,23 @@ func assetPath(kind, name string) (string, error) {
 			return "", fmt.Errorf("%s has one fixed name per scope", kind)
 		}
 		return kind + ".json", nil
-	case "certificate", "profile":
+	case "certificate", "profile", "keystore":
 		if !filepath.IsLocal(name) || strings.HasPrefix(name, ".") || strings.ContainsAny(name, `/\:`) {
 			return "", errors.New("provide a plain asset filename")
+		}
+		if kind == "keystore" {
+			ext := strings.ToLower(filepath.Ext(name))
+			if ext != ".p12" && ext != ".pfx" {
+				return "", errors.New("provide a PKCS#12 keystore filename ending in .p12 or .pfx")
+			}
+			return filepath.Join("keystores", name), nil
 		}
 		if kind == "certificate" {
 			return filepath.Join("certificates", name), nil
 		}
 		return filepath.Join("profiles", name), nil
 	default:
-		return "", fmt.Errorf("unknown asset type %q (use service-account, certificate or profile)", kind)
+		return "", fmt.Errorf("unknown asset type %q (use service-account, api-client, oauth-client, certificate, profile or keystore)", kind)
 	}
 }
 

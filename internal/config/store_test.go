@@ -24,7 +24,7 @@ func TestScopeResolution(t *testing.T) {
 			t.Fatalf("resolve %s %q: %v %v", kind, name, got, err)
 		}
 	}
-	for _, a := range []struct{ kind, name string }{{"service-account", ""}, {"certificate", "release.cer"}, {"profile", "app.p7b"}} {
+	for _, a := range []struct{ kind, name string }{{"service-account", ""}, {"certificate", "release.cer"}, {"profile", "app.p7b"}, {"keystore", "release.p12"}} {
 		global := asset(Global, a.kind, a.name)
 		check(a.kind, a.name, global)
 		project := asset(Project, a.kind, a.name)

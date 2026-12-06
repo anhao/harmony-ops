@@ -26,7 +26,7 @@ func configCommand() *cobra.Command {
 		}
 		return json.NewEncoder(cmd.OutOrStdout()).Encode(config.Location{Source: scope, Path: path})
 	}}
-	imp := &cobra.Command{Use: "import <service-account|api-client|oauth-client|certificate|profile> <file>", Short: "Copy an asset into private storage", Args: cobra.ExactArgs(2), RunE: func(cmd *cobra.Command, args []string) error {
+	imp := &cobra.Command{Use: "import <service-account|api-client|oauth-client|certificate|profile|keystore> <file>", Short: "Copy an asset into private storage", Args: cobra.ExactArgs(2), RunE: func(cmd *cobra.Command, args []string) error {
 		store, err := config.Current()
 		if err != nil {
 			return err
@@ -68,9 +68,9 @@ func configCommand() *cobra.Command {
 	for _, cmd := range []*cobra.Command{init, imp} {
 		cmd.Flags().StringVar(&scope, "scope", "project", "storage scope: project or global")
 	}
-	imp.Flags().StringVar(&name, "name", "", "filename to store (certificate or profile)")
+	imp.Flags().StringVar(&name, "name", "", "filename to store (certificate, profile or keystore)")
 	imp.Flags().BoolVar(&replace, "replace", false, "replace an existing asset")
-	resolve := &cobra.Command{Use: "resolve <service-account|api-client|oauth-client|certificate|profile> [name]", Short: "Show the selected source and path as JSON", Args: cobra.RangeArgs(1, 2), RunE: func(cmd *cobra.Command, args []string) error {
+	resolve := &cobra.Command{Use: "resolve <service-account|api-client|oauth-client|certificate|profile|keystore> [name]", Short: "Show the selected source and path as JSON", Args: cobra.RangeArgs(1, 2), RunE: func(cmd *cobra.Command, args []string) error {
 		var loc config.Location
 		var err error
 		if args[0] == "service-account" || args[0] == "api-client" || args[0] == "oauth-client" {
