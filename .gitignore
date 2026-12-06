@@ -1,0 +1,18 @@
+/bin/
+/harmony-ops
+*private.json
+*.p12
+*.pfx
+*.key
+.harmony-ops/
+
+# Local Huawei credentials, signing materials and generated report exports
+agc-apiclient-*.json
+api-client.json
+service-account.json
+oauth-client.json
+*.p7b
+*.csr
+/exports/
+
+/dist/

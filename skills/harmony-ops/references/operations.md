@@ -1,0 +1,32 @@
+# 专项操作
+
+| 业务目标 | CLI 工作流 |
+|---|---|
+| 测试分发 | `testing create` 返回版本，`upload file` 取得文件对象，`testing add-package` 关联测试包。使用 `group-list` 或 `group-create` 管理测试范围。根据此次任务使用 `member-add`、`code-create` 或 `link-create`。提交前核对 versionId 和 groupId；`self-check` 查自检，`app versions` 查测试状态。先查 `feedback-dimensions` 再按相同版本用 `feedback-list` 读取反馈。 |
+| 商店资料与资质 | `app show` 获取当前信息。更新描述或商店图片见下方「安装包、描述与封面」。用 `required-qualifications` 找到所需资质，再按任务创建及查询资质审核。用户协议与隐私政策分别使用 agreement、privacy 命令。年龄分级使用 API Client。 |
+| 元服务域名 | 先 `domain limits`、`domain show` 获取配额和现状。服务器域名使用 category=server，对应 httpRequest、upload、download、webSocket。业务域名使用 category=business，类型 webView。通过 `domain verification-file --app-id ID --out 新文件` 获取华为提供的文件，放到所管理域名的指定位置后用 `domain check` 预检查，再 `domain update` 并查询实际配置。已有配置应保留用户需要的条目。 |
+| 评论与质量 | `comments list`、`show` 和 `ratings` 是查询。回复时用目标评论 ID 和已确认内容调用 `comments reply`。查质量趋势用 `reports crash-trend`、`freeze-trend` 或 `leak-trend`，传入应用 ID、包名和项目 ID（请求头 `productId`）。`reports crash` 和 `freeze` 查询 v1 指标。各接口独立鉴权，遇到 403 时报告该接口拒绝访问；缺失的日期不能按零次事件补齐。上传映射使用 `reports upload-symbols`，保存 APMS recordId。若 OBS 成功后通知失败，使用报错给出的私有回执路径执行 `harmony-ops reports resume-symbols --receipt 路径`。恢复只发送通知，已成功的回执直接返回原 recordId。结果不确定时先到 APMS 配置管理的符号表核对版本、构建号与文件；确认缺失后才加 `--confirmed-absent`。 |
+| 商品、订阅、促销 | 用 `products upload-image` 拿到 resourceId，再创建商品、编辑草稿、提交审核和查询详情。订阅分组和等级单独管理。按授权使用 activate、deactivate、促销上线和下线命令。批量操作保存原始回执，逐项核对成功与失败数量。 |
+| 游戏资源包 | 用 `assets versions` 定位资源包版本或 `assets create` 创建。用 `assets upload-file` 申请、上传、确认，传两个独立 requestId。用 `assets files` 回查文件与版本，授权后 `assets publish` 并查回结果。 |
+| 游戏在玩与道具商城 | 用 `game sync-resources` 同步指定图片或视频。七个在玩查询和两个商城请求由华为调用开发者服务器。用 `game serve --help` 配置监听地址、验签公钥、业务签名私钥和实际游戏后端。 |
+
+## 安装包、描述与封面
+
+- 上传商用安装包用 `harmony-ops upload file --app-id APP_ID --file release.app --bind-package`。使用已签名的发布包。命令会关联软件包并检查编译结果；提审是独立操作。
+- 更新已有语言的商店描述用 `harmony-ops app language-update --app-id APP_ID --body @language.json`。正文中 `lang` 指定语言（如 `zh-CN`），`appDesc` 是详细描述，`briefInfo` 是一句话简介，`newFeatures` 是版本更新说明。升级版本时填写 `newFeatures`。
+- 上传图片用 `harmony-ops upload file --app-id APP_ID --file 图片路径`，从回执取 `file.objectId`。用 `app file-update` 按目标语言和设备关联素材。用户说“封面”时先看用途：商店首图按截图顺序放在 `screenShotList`，应用图标用 `appIconList`，推荐图用 `rcmdPicList`。更换首图时保留其他要展示的截图及其顺序。
+- 视频封面在华为称“海报”。介绍视频使用 `introVideoList`，推荐视频使用 `rcmdVideoList`，在相应 `fileInfoList` 的 `objectIdList` 中按“视频、对应海报”的顺序成对传入。仅替换海报时先确认对应的视频对象。实际用途不明确时，先确认用户要改哪个展示位置。[更新应用文件信息](https://developer.huawei.com/consumer/cn/doc/app/agc-help-publish-api-app-file-info-update-0000002236041430/) · [文件顺序与设备字段](https://developer.huawei.com/consumer/cn/doc/app/agc-help-publish-api-data-fileinfo-0000002236041466/)
+
+## 游戏后端接口
+
+`game serve` 默认监听回环地址。对接方通过 HTTPS 网关提供华为已登记的九个 URL，映射至对应路径。服务验签并把业务请求 POST 至配置的后端同名路径。游戏数据、角色归属、商品资格、库存、价格和订单 payload 由游戏后端确认。响应带有数值 result 和该接口约定的数据字段。
+
+| 路径 | 后端职责 |
+|---|---|
+| /players、/player-roles | 批量玩家资料及玩家角色 |
+| /overview、/match-tags、/matches | 游戏概要、战绩筛选标签及分页战绩 |
+| /asset-summary、/asset-detail | 玩家资产概要及明细 |
+| /store-roles | 按用户返回真实 roleList，服务为每个角色签名 |
+| /store-order | 用 requestId 作为数据库唯一业务键。核对用户、区服、商品、币种、分价与数量，返回同一次下单的 payload。服务签名并在项目目录保存成功回执 |
+
+重试相同订单时复用原 requestId 和业务字段。处理超时后，游戏后端需按该键恢复之前结果。运行多个实例时，订单唯一约束放在共享业务数据库。将游戏后端接口置于可信服务网络，入口 TLS 在网关终止。
