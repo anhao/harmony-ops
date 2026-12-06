@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -81,7 +82,7 @@ func TestResumeSymbolsAfterRestart(t *testing.T) {
 			}
 			path := paths[0]
 			mode, err := os.Stat(path)
-			if err != nil || mode.Mode().Perm() != 0600 {
+			if err != nil || (runtime.GOOS != "windows" && mode.Mode().Perm() != 0600) {
 				t.Fatal("receipt permissions")
 			}
 			b, err := os.ReadFile(path)
