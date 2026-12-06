@@ -1,8 +1,10 @@
+// Copyright 2026 anhao <im@alone88.cn>
+// SPDX-License-Identifier: Apache-2.0
+
 package distribution
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -16,21 +18,23 @@ var stable = regexp.MustCompile(`^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-
 
 func ValidVersion(s string) bool { return stable.MatchString(s) }
 
-func Binary() string {
-	if runtime.GOOS == "windows" {
+func Binary() string { return BinaryFor(runtime.GOOS) }
+
+func BinaryFor(goos string) string {
+	if goos == "windows" {
 		return "harmony-ops.exe"
 	}
 	return "harmony-ops"
 }
 
-func Active(root string) (string, error) {
-	data, err := os.ReadFile(filepath.Join(root, "CURRENT"))
-	if err != nil {
-		return "", err
+func ArchiveName(tag, goos, goarch string) string {
+	if goos == "windows" {
+		return fmt.Sprintf("harmony-ops-%s-%s-%s.zip", tag, goos, goarch)
 	}
-	v := strings.TrimSpace(string(data))
-	if !ValidVersion(v) {
-		return "", fmt.Errorf("invalid CURRENT version")
-	}
-	return v, nil
+	return fmt.Sprintf("harmony-ops-%s-%s-%s.tar.gz", tag, goos, goarch)
+}
+
+func IsHomebrewPath(exePath string) bool {
+	p := filepath.ToSlash(filepath.Clean(exePath))
+	return strings.Contains(p, "/Cellar/harmony-ops/")
 }

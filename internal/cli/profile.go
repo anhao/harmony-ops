@@ -1,3 +1,6 @@
+// Copyright 2026 anhao <im@alone88.cn>
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -14,19 +17,33 @@ import (
 func profileFetch() *cobra.Command {
 	var app, id, certificate, scope, product string
 	cmd := &cobra.Command{Use: "profile-fetch", Short: "Verify a signed Profile against the project bundle and save the build files", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+		appID, err := resolveAppID(app)
+		if err != nil {
+			return err
+		}
 		s, err := config.Current()
 		if err != nil {
 			return err
 		}
-		products, err := project.ReadProducts(filepath.Dir(s.ProjectDir))
+		ps, _ := s.LoadProjectSettings()
+		info, err := project.Detect(filepath.Dir(s.ProjectDir), ps.HarmonyDir)
 		if err != nil {
 			return err
+		}
+		var products project.Products
+		if info.Detected && len(info.Products) > 0 {
+			products = info.Products
+		} else {
+			products, err = project.ReadProducts(filepath.Dir(s.ProjectDir))
+			if err != nil {
+				return err
+			}
 		}
 		c, err := clientFor(cmd, connectMethods)
 		if err != nil {
 			return err
 		}
-		result, err := provisioning.FetchProfile(cmd.Context(), c, app, id, products, product)
+		result, err := provisioning.FetchProfile(cmd.Context(), c, appID, id, products, product)
 		if err != nil {
 			return err
 		}
@@ -39,8 +56,7 @@ func profileFetch() *cobra.Command {
 			provisioning.ProfileFiles
 		}{result, files})
 	}}
-	cmd.Flags().StringVar(&app, "app-id", "", "application ID")
-	cmd.MarkFlagRequired("app-id")
+	cmd.Flags().StringVar(&app, "app-id", "", "application ID (defaults to project config app-id)")
 	cmd.Flags().StringVar(&id, "profile-id", "", "exact Profile ID")
 	cmd.MarkFlagRequired("profile-id")
 	cmd.Flags().StringVar(&scope, "scope", "project", "project or global")

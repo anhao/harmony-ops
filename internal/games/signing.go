@@ -1,3 +1,6 @@
+// Copyright 2026 anhao <im@alone88.cn>
+// SPDX-License-Identifier: Apache-2.0
+
 // Package games implements Huawei game protocols using dedicated game keys.
 package games
 

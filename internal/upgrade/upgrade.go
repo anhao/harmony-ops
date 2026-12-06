@@ -1,9 +1,15 @@
-// Package upgrade installs matching CLI and Skill versions into a portable bundle.
+// Copyright 2026 anhao <im@alone88.cn>
+// SPDX-License-Identifier: Apache-2.0
+
+// Package upgrade checks for and installs stable harmony-ops CLI releases
+// and synchronizes any registered Skill directories after upgrading.
 package upgrade
 
 import (
+	"archive/tar"
 	"archive/zip"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -14,6 +20,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -21,6 +28,7 @@ import (
 
 	"github.com/gofrs/flock"
 	"harmony-ops/internal/distribution"
+	"harmony-ops/internal/skill"
 )
 
 const maxArchive = 64 << 20
@@ -38,20 +46,35 @@ type Release struct {
 func endpoint(source string) (string, error) {
 	switch source {
 	case "github":
-		return "https://api.github.com/repos/anhao/harmony-ops-skill/releases/latest", nil
+		return "https://api.github.com/repos/anhao/harmony-ops/releases/latest", nil
 	case "atomgit":
-		return "https://api.atomgit.com/api/v5/repos/qq_15502821/harmony-ops-skill/releases/latest?type=latest", nil
+		return "https://api.atomgit.com/api/v5/repos/qq_15502821/harmony-ops/releases/latest?type=latest", nil
 	default:
-		return "", fmt.Errorf("unknown release source %q", source)
+		return "", fmt.Errorf("unknown release source %q (use auto, atomgit or github)", source)
 	}
 }
 
-var client = &http.Client{Timeout: 2 * time.Minute, CheckRedirect: func(req *http.Request, via []*http.Request) error {
-	if req.URL.Scheme != "https" || len(via) >= 10 {
-		return errors.New("invalid release download redirect")
+func sourcesFor(source string) ([]string, error) {
+	switch source {
+	case "", "auto":
+		return []string{"atomgit", "github"}, nil
+	case "atomgit", "github":
+		return []string{source}, nil
+	default:
+		return nil, fmt.Errorf("unknown release source %q (use auto, atomgit or github)", source)
 	}
-	return nil
-}}
+}
+
+var (
+	metadataTimeout = 10 * time.Second
+	client          = &http.Client{Timeout: 2 * time.Minute, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		if req.URL.Scheme != "https" || len(via) >= 10 {
+			return errors.New("invalid release download redirect")
+		}
+		return nil
+	}}
+	syncSkillsFunc = runSkillSync
+)
 
 func readLimit(r io.Reader, limit int64) ([]byte, error) {
 	data, err := io.ReadAll(io.LimitReader(r, limit+1))
@@ -69,6 +92,10 @@ func fetch(ctx context.Context, address string, limit int64) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
 		return nil, err
+	}
+	req.Header.Set("User-Agent", "harmony-ops/"+distribution.Version)
+	if u.Hostname() == "api.github.com" {
+		req.Header.Set("Accept", "application/vnd.github+json")
 	}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -98,7 +125,7 @@ func (r Release) asset(name string) (string, error) {
 }
 
 func filename(tag string) string {
-	return fmt.Sprintf("harmony-ops-%s-%s-%s.zip", tag, runtime.GOOS, runtime.GOARCH)
+	return distribution.ArchiveName(tag, runtime.GOOS, runtime.GOARCH)
 }
 
 // The components are canonical decimal integers. Comparing lengths first avoids overflow.
@@ -116,75 +143,144 @@ func newer(a, b string) bool {
 }
 
 type Result struct {
-	Source  string `json:"source"`
-	Current string `json:"current"`
-	Latest  string `json:"latest"`
-	Status  string `json:"status"`
+	Source         string               `json:"source"`
+	Current        string               `json:"current"`
+	Latest         string               `json:"latest"`
+	Status         string               `json:"status"`
+	Skills         []skill.TargetResult `json:"skills,omitempty"`
+	SkillSyncError string               `json:"skill_sync_error,omitempty"`
 }
 
 func Run(ctx context.Context, source string, check bool, archive string) (Result, error) {
-	var result Result
 	exe, err := os.Executable()
 	if err != nil {
-		return result, err
+		return Result{}, err
 	}
 	exe, err = filepath.EvalSymlinks(exe)
 	if err != nil {
-		return result, err
+		return Result{}, err
 	}
-	versions := filepath.Dir(filepath.Dir(exe))
-	root := filepath.Dir(versions)
-	if filepath.Base(versions) != "versions" || !distribution.ValidVersion(distribution.Version) || filepath.Base(filepath.Dir(exe)) != distribution.Version {
-		return result, errors.New("upgrade requires the portable release package")
+	lockPath := filepath.Join(os.TempDir(), "harmony-ops-upgrade.lock")
+	if home, herr := os.UserHomeDir(); herr == nil {
+		stateDir := filepath.Join(home, ".harmony-ops")
+		if os.MkdirAll(stateDir, 0700) == nil {
+			lockPath = filepath.Join(stateDir, ".upgrade.lock")
+		}
 	}
-	return runAt(ctx, root, source, check, archive)
+	return runFor(ctx, exe, distribution.Version, lockPath, source, check, archive)
 }
 
-func runAt(ctx context.Context, root, source string, check bool, archive string) (Result, error) {
-	var result Result
-	current, err := distribution.Active(root)
+type resolvedRelease struct {
+	source  string
+	tag     string
+	name    string
+	zipURL  string
+	sumsURL string
+}
+
+func resolveOnline(ctx context.Context, source string) (resolvedRelease, error) {
+	address, err := endpoint(source)
+	if err != nil {
+		return resolvedRelease{}, err
+	}
+	metaCtx, cancel := context.WithTimeout(ctx, metadataTimeout)
+	defer cancel()
+	data, err := fetch(metaCtx, address, 1<<20)
+	if err != nil {
+		return resolvedRelease{}, err
+	}
+	var release Release
+	if err = json.Unmarshal(data, &release); err != nil {
+		return resolvedRelease{}, err
+	}
+	if release.Prerelease || release.Draft || !distribution.ValidVersion(release.Tag) {
+		return resolvedRelease{}, errors.New("expected a stable release tag")
+	}
+	name := filename(release.Tag)
+	archiveURL, err := release.asset(name)
+	if err != nil {
+		return resolvedRelease{}, err
+	}
+	sumsURL, err := release.asset("SHA256SUMS")
+	if err != nil {
+		return resolvedRelease{}, err
+	}
+	return resolvedRelease{
+		source:  source,
+		tag:     release.Tag,
+		name:    name,
+		zipURL:  archiveURL,
+		sumsURL: sumsURL,
+	}, nil
+}
+
+func runFor(ctx context.Context, exe, current, lockPath, source string, check bool, archive string) (Result, error) {
+	result := Result{Current: current}
+
+	if !check {
+		if distribution.IsHomebrewPath(exe) {
+			return result, errors.New("this harmony-ops binary is managed by Homebrew; run 'brew upgrade harmony-ops && harmony-ops skill sync'")
+		}
+		if !distribution.ValidVersion(current) && archive == "" {
+			return result, errors.New("development build cannot be upgraded automatically; install a release binary or pass --file")
+		}
+	}
+
+	if archive != "" {
+		return runLocal(ctx, exe, current, lockPath, check, archive)
+	}
+
+	candidates, err := sourcesFor(source)
 	if err != nil {
 		return result, err
 	}
-	result.Current = current
-	var sumsURL, zipURL, name string
-	if archive != "" {
-		result.Source = "local"
-		name = filepath.Base(archive)
-		tag := strings.TrimSuffix(strings.TrimPrefix(name, "harmony-ops-"), "-"+runtime.GOOS+"-"+runtime.GOARCH+".zip")
-		if !distribution.ValidVersion(tag) || filename(tag) != name {
-			return result, errors.New("expected the release ZIP for this OS and architecture with its original filename")
-		}
-		result.Latest = tag
-	} else {
-		result.Source = source
-		address, err := endpoint(source)
+
+	var errs []string
+	for _, src := range candidates {
+		rel, err := resolveOnline(ctx, src)
 		if err != nil {
-			return result, err
+			errs = append(errs, fmt.Sprintf("%s: %v", src, err))
+			continue
 		}
-		data, err := fetch(ctx, address, 1<<20)
+		result.Source = rel.source
+		result.Latest = rel.tag
+		if distribution.ValidVersion(current) && !newer(rel.tag, current) {
+			result.Status = "up_to_date"
+			return result, nil
+		}
+		if check {
+			result.Status = "available"
+			return result, nil
+		}
+		sums, err := fetch(ctx, rel.sumsURL, 1<<20)
 		if err != nil {
-			return result, err
+			errs = append(errs, fmt.Sprintf("%s: %v", src, err))
+			continue
 		}
-		var release Release
-		if err = json.Unmarshal(data, &release); err != nil {
-			return result, err
-		}
-		if release.Prerelease || release.Draft || !distribution.ValidVersion(release.Tag) {
-			return result, errors.New("expected a stable release tag")
-		}
-		result.Latest = release.Tag
-		name = filename(release.Tag)
-		zipURL, err = release.asset(name)
+		data, err := fetch(ctx, rel.zipURL, maxArchive)
 		if err != nil {
-			return result, err
+			errs = append(errs, fmt.Sprintf("%s: %v", src, err))
+			continue
 		}
-		sumsURL, err = release.asset("SHA256SUMS")
-		if err != nil {
-			return result, err
-		}
+		return applyArchive(ctx, exe, lockPath, result, rel.name, data, sums)
 	}
-	if !newer(result.Latest, current) {
+	return result, fmt.Errorf("failed to fetch release (%s)", strings.Join(errs, "; "))
+}
+
+func runLocal(ctx context.Context, exe, current, lockPath string, check bool, archive string) (Result, error) {
+	result := Result{Source: "local", Current: current}
+	name := filepath.Base(archive)
+	ext := ".tar.gz"
+	if runtime.GOOS == "windows" {
+		ext = ".zip"
+	}
+	suffix := "-" + runtime.GOOS + "-" + runtime.GOARCH + ext
+	tag := strings.TrimSuffix(strings.TrimPrefix(name, "harmony-ops-"), suffix)
+	if !distribution.ValidVersion(tag) || filename(tag) != name {
+		return result, fmt.Errorf("expected release archive %s for this OS and architecture", filename("vX.Y.Z"))
+	}
+	result.Latest = tag
+	if distribution.ValidVersion(current) && !newer(tag, current) {
 		result.Status = "up_to_date"
 		return result, nil
 	}
@@ -192,34 +288,48 @@ func runAt(ctx context.Context, root, source string, check bool, archive string)
 		result.Status = "available"
 		return result, nil
 	}
-	var sums, data []byte
-	if archive != "" {
-		sums, err = readFile(filepath.Join(filepath.Dir(archive), "SHA256SUMS"), 1<<20)
-		if err == nil {
-			data, err = readFile(archive, maxArchive)
-		}
+	sums, err := readFile(filepath.Join(filepath.Dir(archive), "SHA256SUMS"), 1<<20)
+	if err != nil {
+		return result, err
+	}
+	data, err := readFile(archive, maxArchive)
+	if err != nil {
+		return result, err
+	}
+	return applyArchive(ctx, exe, lockPath, result, name, data, sums)
+}
+
+func applyArchive(ctx context.Context, exe, lockPath string, result Result, name string, data, sums []byte) (Result, error) {
+	if err := verify(data, sums, name); err != nil {
+		return result, err
+	}
+	binData, err := extractBinary(name, data)
+	if err != nil {
+		return result, err
+	}
+	if err := replaceBinary(ctx, exe, lockPath, binData); err != nil {
+		return result, err
+	}
+	result.Current = result.Latest
+	result.Status = "updated"
+	if synced, syncErr := syncSkillsFunc(ctx, exe); syncErr != nil {
+		result.SkillSyncError = syncErr.Error()
 	} else {
-		sums, err = fetch(ctx, sumsURL, 1<<20)
-		if err == nil {
-			data, err = fetch(ctx, zipURL, maxArchive)
-		}
-	}
-	if err != nil {
-		return result, err
-	}
-	if err = verify(data, sums, name); err != nil {
-		return result, err
-	}
-	current, changed, err := install(ctx, root, result.Latest, data)
-	if err != nil {
-		return result, err
-	}
-	result.Current = current
-	result.Status = "up_to_date"
-	if changed {
-		result.Status = "updated"
+		result.Skills = synced.Targets
 	}
 	return result, nil
+}
+
+func runSkillSync(ctx context.Context, exe string) (skill.Report, error) {
+	out, err := exec.CommandContext(ctx, exe, "skill", "sync").Output()
+	if err != nil {
+		return skill.Report{}, err
+	}
+	var rep skill.Report
+	if err := json.Unmarshal(out, &rep); err != nil {
+		return skill.Report{}, err
+	}
+	return rep, nil
 }
 
 func readFile(path string, limit int64) ([]byte, error) {
@@ -249,117 +359,142 @@ func verify(data, sums []byte, name string) error {
 	return nil
 }
 
-func install(ctx context.Context, root, tag string, data []byte) (string, bool, error) {
-	lock := flock.New(filepath.Join(root, ".upgrade.lock"))
-	ok, err := lock.TryLockContext(ctx, 100*time.Millisecond)
-	if err != nil {
-		return "", false, err
+func extractBinary(archiveName string, data []byte) ([]byte, error) {
+	if strings.HasSuffix(archiveName, ".zip") {
+		return extractFromZip(data)
 	}
-	if !ok {
-		return "", false, errors.New("could not lock installation")
+	if strings.HasSuffix(archiveName, ".tar.gz") {
+		return extractFromTarGz(data)
 	}
-	defer lock.Unlock()
-	current, err := distribution.Active(root)
-	if err != nil {
-		return "", false, err
-	}
-	if !newer(tag, current) {
-		return current, false, nil
-	}
-	versions := filepath.Join(root, "versions")
-	target := filepath.Join(versions, tag)
-	sum := fmt.Sprintf("%x", sha256.Sum256(data))
-	receipt := ".archive-sha256"
-	if _, err := os.Lstat(target); errors.Is(err, fs.ErrNotExist) {
-		stage, err := os.MkdirTemp(versions, ".upgrade-")
-		if err != nil {
-			return "", false, err
-		}
-		defer os.RemoveAll(stage)
-		if err = unpack(data, stage, tag); err != nil {
-			return "", false, err
-		}
-		if err = os.WriteFile(filepath.Join(stage, receipt), []byte(sum), 0600); err != nil {
-			return "", false, err
-		}
-		if err = os.Rename(stage, target); err != nil {
-			return "", false, err
-		}
-	} else {
-		got, err := os.ReadFile(filepath.Join(target, receipt))
-		if err != nil || string(got) != sum {
-			return "", false, fmt.Errorf("existing version directory conflicts: %s", target)
-		}
-	}
-	next, err := os.CreateTemp(root, ".current-")
-	if err != nil {
-		return "", false, err
-	}
-	defer os.Remove(next.Name())
-	_, err = fmt.Fprintln(next, tag)
-	if closeErr := next.Close(); err == nil {
-		err = closeErr
-	}
-	if err == nil {
-		err = os.Rename(next.Name(), filepath.Join(root, "CURRENT"))
-	}
-	return tag, err == nil, err
+	return nil, fmt.Errorf("unsupported archive format: %s", archiveName)
 }
 
-func unpack(data []byte, stage, tag string) error {
+func extractFromTarGz(data []byte) ([]byte, error) {
+	gz, err := gzip.NewReader(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	defer gz.Close()
+	tr := tar.NewReader(gz)
+	want := distribution.Binary()
+	var bin []byte
+	var found bool
+	for {
+		hdr, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		name := strings.TrimPrefix(hdr.Name, "./")
+		if !fs.ValidPath(name) || !filepath.IsLocal(filepath.FromSlash(name)) || strings.ContainsAny(name, "\\:") {
+			return nil, errors.New("unexpected release entry")
+		}
+		if hdr.Typeflag != tar.TypeReg {
+			return nil, errors.New("unexpected non-regular release entry")
+		}
+		if name != want {
+			return nil, errors.New("unexpected release entry")
+		}
+		if found {
+			return nil, errors.New("duplicate release binary")
+		}
+		bin, err = readLimit(tr, maxArchive)
+		if err != nil {
+			return nil, err
+		}
+		found = true
+	}
+	if !found || len(bin) == 0 {
+		return nil, errors.New("release archive is missing CLI binary")
+	}
+	return bin, nil
+}
+
+func extractFromZip(data []byte) ([]byte, error) {
 	z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return nil, err
+	}
+	want := distribution.Binary()
+	var bin []byte
+	var found bool
+	for _, entry := range z.File {
+		name := entry.Name
+		if !fs.ValidPath(name) || !filepath.IsLocal(filepath.FromSlash(name)) || strings.ContainsAny(name, "\\:") || !entry.Mode().IsRegular() {
+			return nil, errors.New("unexpected release entry")
+		}
+		if name != want {
+			return nil, errors.New("unexpected release entry")
+		}
+		if found {
+			return nil, errors.New("duplicate release binary")
+		}
+		if entry.UncompressedSize64 > maxArchive {
+			return nil, errors.New("release contents too large")
+		}
+		rc, err := entry.Open()
+		if err != nil {
+			return nil, err
+		}
+		bin, err = readLimit(rc, int64(entry.UncompressedSize64))
+		rc.Close()
+		if err != nil {
+			return nil, err
+		}
+		found = true
+	}
+	if !found || len(bin) == 0 {
+		return nil, errors.New("release archive is missing CLI binary")
+	}
+	return bin, nil
+}
+
+func replaceBinary(ctx context.Context, exe, lockPath string, binData []byte) error {
+	lock := flock.New(lockPath)
+	ok, err := lock.TryLockContext(ctx, 100*time.Millisecond)
 	if err != nil {
 		return err
 	}
-	prefix := "harmony-ops/versions/" + tag + "/"
-	required := map[string]bool{distribution.Binary(): true, "GUIDE.md": true, "references/credentials.md": true, "references/operations.md": true}
-	var total int64
-	for _, entry := range z.File {
-		name, ok := strings.CutPrefix(entry.Name, prefix)
-		if !ok {
-			continue
-		}
-		if !(name == distribution.Binary() || name == "GUIDE.md" || (strings.HasPrefix(name, "references/") && strings.HasSuffix(name, ".md"))) ||
-			!fs.ValidPath(name) || !filepath.IsLocal(filepath.FromSlash(name)) || strings.ContainsAny(name, "\\:") || !entry.Mode().IsRegular() {
-			return errors.New("unexpected release entry")
-		}
-		if entry.UncompressedSize64 > uint64(maxArchive-total) {
-			return errors.New("release contents too large")
-		}
-		body, err := entry.Open()
-		if err != nil {
-			return err
-		}
-		content, err := readLimit(body, int64(entry.UncompressedSize64))
-		body.Close()
-		if err != nil {
-			return err
-		}
-		total += int64(len(content))
-		dest := filepath.Join(stage, filepath.FromSlash(name))
-		if err = os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
-			return err
-		}
-		mode := fs.FileMode(0644)
-		if name == distribution.Binary() {
-			mode = 0755
-		}
-		f, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
-		if err != nil {
-			return err
-		}
-		_, err = f.Write(content)
-		closeErr := f.Close()
-		if err != nil {
-			return err
-		}
-		if closeErr != nil {
-			return closeErr
-		}
-		delete(required, name)
+	if !ok {
+		return errors.New("could not lock installation")
 	}
-	if len(required) != 0 {
-		return errors.New("release is missing CLI or Skill files")
+	defer lock.Unlock()
+
+	dir := filepath.Dir(exe)
+	tmp, err := os.CreateTemp(dir, ".harmony-ops-upgrade-*")
+	if err != nil {
+		return err
 	}
-	return nil
+	tmpPath := tmp.Name()
+	defer os.Remove(tmpPath)
+
+	if err := tmp.Chmod(0755); err != nil {
+		tmp.Close()
+		return err
+	}
+	_, err = tmp.Write(binData)
+	closeErr := tmp.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+
+	if runtime.GOOS == "windows" {
+		oldPath := exe + ".old"
+		_ = os.Remove(oldPath)
+		if err := os.Rename(exe, oldPath); err != nil {
+			return err
+		}
+		if err := os.Rename(tmpPath, exe); err != nil {
+			_ = os.Rename(oldPath, exe)
+			return err
+		}
+		_ = os.Remove(oldPath)
+		return nil
+	}
+	return os.Rename(tmpPath, exe)
 }

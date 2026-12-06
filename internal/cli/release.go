@@ -1,3 +1,6 @@
+// Copyright 2026 anhao <im@alone88.cn>
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -11,14 +14,17 @@ import (
 func releaseGroup() *cobra.Command {
 	var id string
 	group := &cobra.Command{Use: "release", Short: "Version status and verified commercial release submission"}
-	group.PersistentFlags().StringVar(&id, "app-id", "", "application ID")
-	group.MarkPersistentFlagRequired("app-id")
+	group.PersistentFlags().StringVar(&id, "app-id", "", "application ID (defaults to project config app-id)")
 	status := &cobra.Command{Use: "status", Short: "Read the listed version and each commercial or testing version state", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+		appID, err := resolveAppID(id)
+		if err != nil {
+			return err
+		}
 		client, err := clientFor(cmd, connectMethods)
 		if err != nil {
 			return err
 		}
-		s, err := release.Read(cmd.Context(), client, id)
+		s, err := release.Read(cmd.Context(), client, appID)
 		if err != nil {
 			return err
 		}
@@ -37,6 +43,10 @@ func releaseAction(name string, appID *string) *cobra.Command {
 		short = "Check the target version, package and compilation using read-only queries"
 	}
 	action := &cobra.Command{Use: name, Short: short, Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+		resolvedID, err := resolveAppID(*appID)
+		if err != nil {
+			return err
+		}
 		client, err := clientFor(cmd, connectMethods)
 		if err != nil {
 			return err
@@ -48,12 +58,12 @@ func releaseAction(name string, appID *string) *cobra.Command {
 			}
 		}
 		if name == "check" {
-			if err := release.Check(cmd.Context(), client, *appID, o); err != nil {
+			if err := release.Check(cmd.Context(), client, resolvedID, o); err != nil {
 				return err
 			}
-			return json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{"ready": true, "appId": *appID, "versionId": o.VersionID, "packageId": o.PackageID})
+			return json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{"ready": true, "appId": resolvedID, "versionId": o.VersionID, "packageId": o.PackageID})
 		}
-		result, err := release.Submit(cmd.Context(), client, *appID, o)
+		result, err := release.Submit(cmd.Context(), client, resolvedID, o)
 		if err != nil {
 			return err
 		}

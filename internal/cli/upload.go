@@ -1,3 +1,6 @@
+// Copyright 2026 anhao <im@alone88.cn>
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -17,6 +20,11 @@ func uploadFile() *cobra.Command {
 	cmd := &cobra.Command{Use: "file", Short: "Upload a local file, optionally bind a release package and wait for compilation", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 		if timeout <= 0 {
 			return errors.New("timeout must be positive")
+		}
+		var err error
+		o.AppID, err = resolveAppID(o.AppID)
+		if err != nil {
+			return err
 		}
 		if bind && o.Test {
 			return errors.New("use testing add-package to associate a test build")
@@ -51,8 +59,7 @@ func uploadFile() *cobra.Command {
 	f := cmd.Flags()
 	f.StringVar(&o.File, "file", "", "local package or asset")
 	cmd.MarkFlagRequired("file")
-	f.StringVar(&o.AppID, "app-id", "", "application ID")
-	cmd.MarkFlagRequired("app-id")
+	f.StringVar(&o.AppID, "app-id", "", "application ID (defaults to project config app-id)")
 	f.StringVar(&o.Mainland, "mainland", "", "0 or 1 when required for distribution")
 	f.Int64Var(&o.PartSize, "part-size", 0, "multipart chunk size in bytes, zero selects automatically")
 	f.BoolVar(&o.Test, "test", false, "multipart test upload")

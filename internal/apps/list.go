@@ -1,3 +1,6 @@
+// Copyright 2026 anhao <im@alone88.cn>
+// SPDX-License-Identifier: Apache-2.0
+
 // Package apps lists applications visible to a Huawei team through Project Management API.
 package apps
 

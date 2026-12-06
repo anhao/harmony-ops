@@ -1,35 +1,52 @@
 ---
 name: harmony-ops
-description: 通过 Go CLI 运营华为 AppGallery Connect 上的鸿蒙应用和元服务。适用于首次配置开发者凭证、查询上架版本与审核状态、对比用户及下载报表、准备签名材料和版本、测试分发、管理商店资料、域名、评论、质量指标、内购商品和游戏资源。
+description: 华为应用市场（AppGallery/AGC）鸿蒙应用与元服务的上架运营。用户要配置华为开发者凭证、查上架版本与审核状态、发版传包、提审、撤审、下架或处理审核被拒、看下载量与日活报表、准备签名证书与 Profile、做内测分发、改商店文案封面与资质隐私政策、配置元服务域名、查评论评分与崩溃卡顿指标、管理内购商品或游戏资源包时使用，提到 AGC、HarmonyOS 应用市场运营也适用。不负责编写鸿蒙应用代码与界面开发。
 ---
 
-在目标应用的工程目录执行 `harmony-ops`。从用户的请求确定应用、动作和范围。能从工程、现有配置或只读查询取得的包名、App ID、版本和包 ID，自行取得；多个目标都符合时，再请用户选择。标识符保留原始字符串精度。
+在目标应用的工程目录执行 `harmony-ops`。从用户的请求确定应用、动作和范围。首次进入工程或环境不明时，先跑只读的 `harmony-ops doctor` 一次摸清工程框架（支持原生 ArkTS、Flutter `ohos/`、React Native `harmony/`、uni-app `manifest.json`/`harmony-configs/`，自定义子目录可用 `config set harmony-dir <subdir>`）、包名、默认 `app-id`、凭证及证书/Profile 有效期；拿到应用 ID 后可用 `harmony-ops config set app-id <ID>` 绑定当前工程，后续命令可免传 `--app-id`。能从工程、现有配置或只读查询取得的包名、App ID、版本和包 ID，自行取得；多个目标都符合时，再请用户选择。标识符保留原始字符串精度。
+
+若本机未安装 `harmony-ops`，不要改用其他途径直接调 AGC 接口，先引导用户安装 CLI：
+- macOS / Linux：`curl -fsSL https://atomgit.com/qq_15502821/harmony-ops/raw/main/install.sh | sh`（或 `brew install anhao/tap/harmony-ops && harmony-ops skill install`）
+- Windows PowerShell：`irm https://atomgit.com/qq_15502821/harmony-ops/raw/main/install.ps1 | iex`
+- 升级 CLI 与 Skill：先 `harmony-ops upgrade --check`，再 `harmony-ops upgrade`（默认 `auto` 优先 AtomGit 并自动回退 GitHub，升级后自动同步已注册的 Skill；Homebrew 安装的执行 `brew upgrade harmony-ops && harmony-ops skill sync`）。
+
+## 能力路由（优先用高层工作流，参数以 `<cmd> --help` 为准）
+
+| 需求 | 优先入口（避免手拼底层分片/原始导出接口） |
+|---|---|
+| 环境/凭证/证书过期体检 | `doctor`（加 `--verify` 做只读连通性校验）、`config`、`skill` |
+| 找应用、查状态、提审与审拒 | `app list` / `app resolve`、`release status|check|submit`、`app issues` |
+| 下载、用户、安装失败、元服务报表 | `reports read --kind downloads|users|failures|fa` |
+| 生产证书与签名 Profile | `cert list|ensure|set-default`、`provision profiles|profile-fetch|acl-*` |
+| 传包编译、商店文案/封面/资质 | `upload file --bind-package`、`app update|language-update|file-update|required-qualifications` |
+| 评论质量、内测、域名、商品、游戏 | `comments`、`reports crash-trend|upload-symbols`、`testing`、`domain`、`products`、`assets`、`game`（见[专项操作](references/operations.md)） |
 
 ## 按请求选择操作
 
 - “上周下载了多少，有没有变好？” 查询下载报表并解释时间范围和指标；“上周”用上一个完整自然周，比较等长周期。
-- “看看能不能提审。” 只读。先 `release status` 取当前版本、类型和关联包。能唯一确定时，用 `release check --app-id APP_ID --version-id VERSION --package-id PACKAGE`（企业发布传对应 `--release-type`）。多个候选包时列给用户选择。说明版本状态、包绑定及编译检查结果，审核结论由华为给出。
+- “应用审核被拒了，看看原因。” 只读。先查 `release status` 确认目标版本状态，再查 `app issues` 拉取未处理问题工单，归纳驳回项并给出修改建议；若需修改商店资料、资质或重新传包，说明变更范围后再执行，改完用 `release check` 校验。
+- “看看能不能提审。” 只读。先 `release status` 取当前版本、类型和关联包。能唯一确定时，用 `release check --version-id VERSION --package-id PACKAGE`（企业发布传对应 `--release-type`）。多个候选包时列给用户选择。说明版本状态、包绑定及编译检查结果，审核结论由华为给出。
 - “替我提交这个版本审核。” 目标明确后走下方提交流程。“帮我看看”“检查一下”只授权查询。
 
 ## 查应用状态与运营数据
 
 列出账号下的应用，或只有应用名称时，用 `app list`（Service Account）读取各项目的 `appList`，按应用名或包名定位 App ID；已知项目 ID 可用 `--project-id ID`。列表包含不同发布状态的应用。
 
-1. 已知 appId 时执行 `release status --app-id APP_ID`。只有包名时用 `app resolve --help` 核对查询参数。报告已上架版本、当前编辑版本和目标版本审核状态。把 API 受理、审核中、已上架分别记录。
-2. 按用户要求选择 `reports read --kind users|downloads|failures|fa --app-id APP_ID`。指定 `--from YYYYMMDD --to YYYYMMDD` 或 `--days 7`，使用 `--compare` 对比前一个等长周期。用户分析区分账号和设备维度。按 UTC 报告日期范围，保留分组、原始表头及单位。累计用户、日活和比例不能跨日相加。只有表头时报告该条件下无数据行。
+1. 已知 appId（或已通过 `config set app-id` 绑定）时执行 `release status`。只有包名时用 `app resolve --help` 核对查询参数。报告已上架版本、当前编辑版本和目标版本审核状态。把 API 受理、审核中、已上架分别记录。
+2. 按用户要求选择 `reports read --kind users|downloads|failures|fa`。指定 `--from YYYYMMDD --to YYYYMMDD` 或 `--days 7`，使用 `--compare` 对比前一个等长周期。用户分析区分账号和设备维度。按 UTC 报告日期范围，保留分组、原始表头及单位。累计用户、日活和比例不能跨日相加。只有表头时报告该条件下无数据行。
 3. 用户、下载安装、安装失败及元服务分发报表支持 Service Account。评论评分、运行质量、商品按接口使用 API Client 或明确支持的商品 OAuth Client。仅在调用的接口确实需要时索取相应文件路径。
 
 ## 准备及提交版本
 
 1. 准备生产签名时，先用 `config resolve certificate` 查默认生产证书，有配置就用 `cert ensure` 核对并复用。用户指定设置默认值时用 `cert list` 找到唯一匹配的发布证书，再用 `cert set-default --cert-id ID --scope global|project`。已有签名材料用 `cert ensure --certificate release.cer` 精确匹配。只有在需申请首张时才传 `cert ensure --csr release.csr`。成功返回指纹及路径。查询失败、身份不匹配或回执不确定时按错误信息回查。
-2. 用 `provision profiles --app-id APP_ID` 定位 Profile。用 `provision profile-fetch --app-id APP_ID --profile-id ID --certificate release.cer` 下载、校验签名、有效期、应用及证书绑定，再写入当前项目。从含 `AppScope/app.json5` 的工程根目录执行。发布 Profile 自动选择 `release` 产品，调试 Profile 自动选择 `default` 产品；工程使用其他名称时按构建目标显式传 `--product 产品名`。核对输出的 `product` 和包名。成功后将 `bindingPath` 交给构建方，其中 `certpath`、`profile` 均相对于清单目录。需要全局保存时传 `--scope global`。核对默认生产证书时传 `--certificate production.cer`。申请新 Profile 时用 `provision profile-create --body @profile.json`，证书 ID 来自上一步。受限 ACL 先查 `acl-eligible`、`acl-status`，按真实用途申请并跟踪审批。
-3. 备齐目标版本、签名包与用户指定的商店资料。按操作需要用 `app update`、`language-update`、`file-update` 和资质、隐私协议等命令。用 `upload file --app-id APP_ID --file FILE --bind-package` 上传商用包并读取编译结果。留存 objectId、packageId、上传时间和变更后的版本状态。
-4. 仅当用户的任务包含提交时，使用 `release submit --app-id APP_ID --version-id VERSION --package-id PACKAGE --uploaded-at RFC3339`，按用户指定传预约和分阶段范围。出现超时，先查目标版本状态和回执。下架接口仅向华为允许清单内账号开放。撤审、下架、发布测试、邀请测试员、回复评论和激活商品分别产生实际业务效果，按用户指定的对象及操作执行。
+2. 用 `provision profiles --app-id APP_ID` 定位 Profile，用 `provision profile-fetch --profile-id ID --certificate release.cer` 下载、校验签名、有效期、应用及证书绑定，再写入当前项目。支持在原生工程根目录及 Flutter/RN/uni-app 根目录执行。发布 Profile 自动选择 `release` 产品，调试 Profile 自动选择 `default` 产品；工程使用其他名称时按构建目标显式传 `--product 产品名`。核对输出的 `product` 和包名。成功后将 `bindingPath` 交给构建方（本地编译签出 `.app` 交由 DevEco Studio / `devecocli build` / 对应框架构建工具，不由 `harmony-ops` 执行），其中 `certpath`、`profile` 均相对于清单目录。需要全局保存时传 `--scope global`。核对默认生产证书时传 `--certificate production.cer`。申请新 Profile 时用 `provision profile-create --body @profile.json`，证书 ID 来自上一步。受限 ACL 先查 `acl-eligible`、`acl-status`，按真实用途申请并跟踪审批。
+3. 备齐目标版本、签名包与用户指定的商店资料。按操作需要用 `app update`、`language-update`、`file-update` 和资质、隐私协议等命令。用 `upload file --file FILE --bind-package` 上传商用包并读取编译结果。留存 objectId、packageId、上传时间和变更后的版本状态。
+4. 仅当用户的任务包含提交时，使用 `release submit --version-id VERSION --package-id PACKAGE --uploaded-at RFC3339`，按用户指定传预约和分阶段范围。出现超时，先查目标版本状态和回执。下架接口仅向华为允许清单内账号开放。撤审、下架、删除商品和关闭促销会立即对外生效或不可撤销，执行前复述目标对象、影响范围并取得明确确认；发布测试、邀请测试员、回复评论和激活商品按用户指定的对象及操作执行。
 
 ## 凭证与回执
 
 先按命令支持的鉴权方式复用现有凭证。CLI 依次检查显式路径、环境变量、当前工程的 `.harmony-ops/` 和全局 `~/.harmony-ops/`。需要配置、替换或排查凭证时，执行[凭证配置与验证](references/credentials.md)。只向用户索取任务缺少的授权或本地文件路径。
 
-接口命令的 `--help` 显示可用参数、鉴权和官方参考页；含已整理的 JSON 请求体时也列出字段。支持 `--app-id` 的命令会按接口协议传入相应位置。使用重复的 `-p key=value` 设置路径、请求头和查询字段，JSON 请求体使用 `--body @file.json`。成功从 stdout 读取 JSON，错误以非零退出码返回。通用接口可用 `--out 新文件` 保存成功响应和收到的业务失败回执。HTTP 错误从 stderr 读取请求步骤、状态码及可识别的脱敏原因。只报告必要业务字段。
+接口命令的 `--help` 显示可用参数、鉴权和官方参考页；含已整理的 JSON 请求体时也列出字段。支持 `--app-id` 的命令会按接口协议传入相应位置（必填且未传时自动读取项目默认 `app-id`）。使用重复的 `-p key=value` 设置路径、请求头和查询字段，JSON 请求体使用 `--body @file.json`。成功从 stdout 读取 JSON，错误以非零退出码返回。通用接口可用 `--out 新文件` 保存成功响应和收到的业务失败回执。HTTP 错误从 stderr 读取请求步骤、状态码及可识别的脱敏原因。只报告必要业务字段。
 
 其余业务路径与游戏对接见 [专项操作](references/operations.md)。

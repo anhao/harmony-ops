@@ -1,3 +1,6 @@
+// Copyright 2026 anhao <im@alone88.cn>
+// SPDX-License-Identifier: Apache-2.0
+
 // Package config locates and stores local Harmony Ops credentials and signing assets.
 package config
 

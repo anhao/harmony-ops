@@ -1,0 +1,19 @@
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - goheader
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+  settings:
+    goheader:
+      template: |-
+        Copyright 2026 anhao <im@alone88.cn>
+        SPDX-License-Identifier: Apache-2.0
+    staticcheck:
+      checks:
+        - SA*
+        - S*

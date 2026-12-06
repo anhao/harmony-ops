@@ -1,131 +1,221 @@
 # Harmony Ops
 
-第一次使用可以直接对 AI 说：“带我配置华为凭证，先看一下我的应用。” [新手配置指南](docs/first-use.md) 包含两个创建入口、文件导入和首次只读验证。
+面向 AI Agent 与开发者的 **华为应用市场（AppGallery Connect / AGC）鸿蒙应用与元服务上架运营 CLI**，以单文件可执行程序分发，内置完整 AI Skill，无需安装 Go。
 
-面向 AI Agent 的鸿蒙运营 CLI。使用 Go 和 Cobra 查询上架状态、分析运营报表、管理签名与测试、上传及提交版本，并对接商品和游戏运营接口。
+- **多框架工程自动识别**：开箱兼容原生 ArkTS / DevEco（`AppScope/app.json5`）、Flutter（`ohos/`）、React Native（`harmony/`）、uni-app（`manifest.json` / `harmony-configs/`）及自定义多仓库子目录。
+- **分工清晰**：专注 AGC 上架与运营（凭证、签名证书/Profile、传包编译、提审与审拒排查、数据报表、评论质量、内测、域名、内购商品与游戏回调）；代码编写、UI 调试与本地 `.app` 编译交给 DevEco Studio / `devecocli` / 对应框架工具。
 
-## 安装 Windows 或 macOS 软件包
+安装完成后，在你的应用工程目录打开 AI 会话，可以直接说：
+- “带我配置华为凭证，先体检一下当前工程，看看我有哪些应用。”
+- “查一下上周下载量和用户数，跟前一周对比有没有变好。”
+- “应用审核被拒了，帮我查一下版本状态和未处理的问题工单。”
+- “检查一下当前版本能不能提审。”
+- “替我准备这个项目的发布证书和 Profile。”
 
-下载与你的电脑匹配的 ZIP。每个包都含可执行文件和 AI Skill，无需安装 Go。[GitHub 主站](https://github.com/anhao/harmony-ops-skill/releases) · [AtomGit 国内节点](https://atomgit.com/qq_15502821/harmony-ops-skill/releases)
+> 首次配置华为凭证可参考 [新手配置指南](docs/first-use.md)（含 Service Account 与 API Client 创建入口、文件导入和首次只读验证）。
 
-| 电脑 | 文件名结尾 |
-|---|---|
-| Mac，Apple 芯片 | `darwin-arm64.zip` |
-| Mac，Intel 芯片 | `darwin-amd64.zip` |
-| Windows，Intel 或 AMD 64 位处理器 | `windows-amd64.zip` |
-| Windows，ARM64 处理器 | `windows-arm64.zip` |
+## 核心功能一览
 
-1. 解压 ZIP，将完整的 `harmony-ops` 文件夹放进 AI 工具的 Skills 目录。Codex 用户在 macOS 上放入 `~/.agents/skills/`，Windows 上放入 `%USERPROFILE%\.agents\skills\`。已有便携版请用下方升级命令。
-2. 在要运营的应用工程里打开新的 AI 会话，说“用 harmony-ops 查上周下载量”。AI 可直接调用 Skill 目录里的程序。
-3. 想在终端直接输入 `harmony-ops`，把解压后的 `harmony-ops` 目录加入用户 PATH。也可以按下面的完整路径查看版本。
+覆盖 **16 个命令组、140+ 子命令**，所有业务命令统一输出 JSON（stdout）与结构化错误（stderr），便于 AI 与脚本可靠调用。
 
-macOS 终端：
+### 发版与核心运营
+
+| 功能模块 | 命令组 | 核心能力 | 鉴权凭证 |
+|---|---|---|---|
+| **环境与工程体检** | `doctor` | 一键只读检查工程框架、包名、凭证有效性、默认证书与 Profile 有效期预警、Keystore 与 Skill 状态；`--verify` 做在线连通性探测 | 本地 / 可选在线 |
+| **应用与商店资料** | `app` | 按项目列出团队应用（`list`）、包名查 App ID（`resolve`）、基础资料、多语言文案与更新说明、截图/图标/视频封面、年龄分级、用户协议、隐私政策、资质管理、**审拒问题工单**（`issues`）、预约上架、分阶段发布、撤审、下架 | Service Account / API Client（年龄分级仅 API Client） |
+| **版本状态与提审** | `release` | 查各版本状态（`status`）、**只读提审前检查**（`check`）、校验后安全提交商用审核（`submit`，支持预约与分阶段） | Service Account / API Client |
+| **传包与素材上传** | `upload` | 上传商用 `.app` 包/测试包/商店素材，`upload file --bind-package` 自动分片上传、关联版本并轮询编译结果 | Service Account / API Client |
+| **发布证书管理** | `cert` | 查询发布证书（`list`）、**防重复创建与公钥复用**（`ensure`）、设置项目/全局默认生产证书（`set-default`） | Service Account / API Client |
+| **Profile 与设备/ACL** | `provision` | 查询/申请/删除 Profile、**验签下载并校验工程包名生成构建清单**（`profile-fetch`）、调试设备管理、受限 ACL 申请与跟踪、证书指纹管理 | Service Account / API Client |
+| **报表与运行质量** | `reports` | **下载/用户/安装失败/元服务分发报表**（`read`，UTC 自动分窗、支持 `--compare` 同比与 CSV/Excel 导出）；崩溃/冻屏/内存泄漏趋势；**APMS 符号表上传与断点续通知**（`upload-symbols` / `resume-symbols`） | 分发报表：SA / API Client；质量与符号表：API Client |
+
+### 商店、测试、元服务与游戏专项
+
+| 功能模块 | 命令组 | 核心能力 | 鉴权凭证 |
+|---|---|---|---|
+| **内测 / 公测分发** | `testing` | 测试版本全生命周期、上架自检（`self-check`）、测试群组与成员、邀请通知、邀请码、公开测试链接、测试反馈（27 个子命令） | Service Account / API Client |
+| **评论与评分运营** | `comments` | 查询用户评论列表、单条评论详情、应用评分列表、回复用户评论 | API Client |
+| **元服务域名配置** | `domain` | 查配额与现状、下载域名校验文件、预检查业务域名、新增/更新服务器与业务域名 | Service Account / API Client |
+| **内购商品与促销** | `products` | 商品图片上传、单条/批量创建与更新、提交审核、激活/去激活、订阅分组与等级、促销活动上下线（22 个子命令） | API Client / OAuth Client |
+| **后台资源包** | `assets` | 资源包版本管理、**申请/上传/确认一体化传包**（`upload-file`）、文件列表与发布 | API Client |
+| **游戏在玩与商城** | `game` | 同步游戏图片/视频资源（`sync-resources`）；启动本地验签回调网关（`serve`）对接华为在玩查询与道具商城下单 | API Client + 游戏签名私钥 |
+
+### 本地配置与维护
+
+| 功能模块 | 命令组 | 核心能力 |
+|---|---|---|
+| **凭证与项目配置** | `config` | 私有目录存储（`0700`/`0600` + 自动 `.gitignore`）、导入/解析凭证与签名材料、绑定项目默认 `app-id` / `project-id` / `harmony-dir` |
+| **AI Skill 管理** | `skill` | 将内置 Skill 软链接入 **52 个 AI Agent**（`install` / `sync` / `status` / `uninstall` / `agents`），支持全局、项目级 `--project` 与自定义 `--path` |
+| **版本自升级** | `upgrade` | 检查并原子升级稳定版 CLI，自动同步已注册的 AI Skill |
+
+## 快速开始
+
+### 1. 安装 CLI 与内置 AI Skill
+
+#### 方式一：直接让 AI Agent 帮你安装（推荐）
+
+复制下面这段提示词发给你的 AI Agent（Claude Code、Codex、Cursor、Trae、OpenCode、Antigravity 等均可）：
+
+```text
+请帮我安装 harmony-ops（华为 AppGallery Connect 鸿蒙应用上架运营 CLI 与 AI Skill）：
+1. 根据当前操作系统执行官方一键安装脚本（优先国内 AtomGit 节点，不可用时改用 GitHub 主站）：
+   - macOS / Linux：curl -fsSL https://atomgit.com/qq_15502821/harmony-ops/raw/main/install.sh | sh
+     （备用：curl -fsSL https://raw.githubusercontent.com/anhao/harmony-ops/main/install.sh | sh）
+   - Windows PowerShell：irm https://atomgit.com/qq_15502821/harmony-ops/raw/main/install.ps1 | iex
+     （备用：irm https://raw.githubusercontent.com/anhao/harmony-ops/main/install.ps1 | iex）
+2. 检查安装目录是否已在 PATH 中，然后执行 `harmony-ops --version` 和 `harmony-ops skill status` 确认 CLI 与 Skill 均已就绪。
+3. 在当前目录运行一次只读的 `harmony-ops doctor`，告诉我当前工程的识别结果、还缺哪些华为凭证，以及下一步操作建议。
+```
+
+#### 方式二：终端手动安装
+
+安装脚本默认按 `auto` 策略优先从 [AtomGit 国内节点](https://atomgit.com/qq_15502821/harmony-ops/releases) 下载，失败自动回退 [GitHub 主站](https://github.com/anhao/harmony-ops/releases)，并校验 `SHA256SUMS`。
+
+**macOS / Linux（推荐）**
 
 ```sh
-"$HOME/.agents/skills/harmony-ops/harmony-ops" --version
+# 国内优先（AtomGit）
+curl -fsSL https://atomgit.com/qq_15502821/harmony-ops/raw/main/install.sh | sh
+
+# GitHub
+curl -fsSL https://raw.githubusercontent.com/anhao/harmony-ops/main/install.sh | sh
 ```
 
-Windows PowerShell：
+或使用 Homebrew：
+
+```sh
+brew install anhao/tap/harmony-ops
+harmony-ops skill install
+```
+
+**Windows（PowerShell）**
 
 ```powershell
-& "$env:USERPROFILE\.agents\skills\harmony-ops\harmony-ops.exe" --version
+# 国内优先（AtomGit）
+irm https://atomgit.com/qq_15502821/harmony-ops/raw/main/install.ps1 | iex
+
+# GitHub
+irm https://raw.githubusercontent.com/anhao/harmony-ops/main/install.ps1 | iex
 ```
 
-## 升级 CLI 和 Skill
+Windows 脚本会自动安装到 `%LOCALAPPDATA%\harmony-ops\bin`、写入用户 `PATH` 并注册内置 Skill。
+
+### 2. 导入华为开发者凭证
+
+在 HarmonyOS 开发者中心进入 **开发者管理 → 凭证 → 开发者级凭证**（无需选择项目），按业务下载「服务账号凭证」（`…private.json`）或「API 客户端凭证」（`agc-apiclient-….json`），然后导入本机私有目录（或直接把本地文件路径告诉 AI）：
+
+```sh
+# 全局共享（写入 ~/.harmony-ops/）或项目独立（默认写入 ./.harmony-ops/）
+harmony-ops config import service-account /path/to/private.json --scope global
+harmony-ops config import api-client /path/to/agc-apiclient.json --scope project
+```
+
+### 3. 一键体检并绑定当前工程
+
+进入应用工程根目录执行 `doctor`，一次性检查工程类型、包名、凭证、证书/Profile 有效期与 Skill 状态：
+
+```sh
+harmony-ops doctor
+harmony-ops doctor --verify             # 追加只读在线连通性验证
+harmony-ops app list                    # 查看账号下的应用与 App ID
+harmony-ops config set app-id APP_ID    # 绑定当前工程默认 App ID
+```
+
+绑定默认 `app-id` 后，当前工程内执行 `release`、`reports read`、`upload file`、`provision profile-fetch` 等命令均可免传 `--app-id`（显式传参优先）。若自定义多仓库把鸿蒙代码放在非标准子目录，可用 `harmony-ops config set harmony-dir <subdir>` 指定。
+
+## 常用工作流示例
+
+### 查询状态、审拒排查与运营报表
+
+```sh
+harmony-ops release status
+harmony-ops app issues
+harmony-ops reports read --kind downloads --days 7 --compare
+harmony-ops reports read --kind users --dimension account --format EXCEL --out-dir ./exports
+```
+
+- `reports read` 按 UTC 统计（默认到昨天），支持 `--filter appVersion=1.0.0` 等条件过滤；超出单次窗口自动分窗拉取，对比结果保留原始行，日活与累计用户保留逐日值。
+
+### 准备发布证书与签名 Profile
+
+```sh
+# 1. 查看已有发布证书并设为默认，或按本地证书/CSR 安全复用（避免重复创建）
+harmony-ops cert list
+harmony-ops cert set-default --cert-id CERT_ID --scope global
+harmony-ops cert ensure --certificate release.cer
+harmony-ops cert ensure --csr release.csr --name "团队发布证书" --scope global
+
+# 2. 查询并校验下载 Profile，生成供构建方使用的 bindingPath 清单
+harmony-ops provision profiles --app-id APP_ID
+harmony-ops provision profile-fetch --profile-id PROFILE_ID --certificate production.cer
+```
+
+- `cert ensure` 仅复用公钥匹配的已有发布证书，仅在列表明确为空时才会用 CSR 申请首张，并使用文件锁与持久化标记防止超时重试导致重复申请。
+- `provision profile-fetch` 自动兼容原生、Flutter、RN、uni-app 工程，按已验签 Profile 类型自动匹配产品（发布选 `release`、调试选 `default`，可传 `--product` 覆盖），校验包名、应用 ID、签名、有效期与证书绑定后，在 `.harmony-ops/profiles/<PROFILE_ID>.json` 生成相对路径清单供构建侧使用。私钥和密码始终留在本地构建环境。
+
+### 传包编译、提审检查与正式提交
+
+```sh
+# 上传已签名的商用 .app，关联版本并轮询编译结果
+harmony-ops upload file --file ./release.app --bind-package
+
+# 只读检查是否满足提审条件
+harmony-ops release check --version-id VERSION_ID --package-id PACKAGE_ID
+
+# 确认无误后正式提交审核
+harmony-ops release submit --version-id VERSION_ID --package-id PACKAGE_ID --uploaded-at 2026-12-06T08:00:00Z
+```
+
+### 通用接口调用规则
+
+所有 140+ 命令的 `--help` 均展示所需参数、鉴权类型、JSON 请求体字段与华为官方文档链接：
+- 路径/请求头/查询参数使用可重复的 `-p key=value`；
+- JSON 请求体使用 `--body @request.json`；
+- 需要保存原始回执或下载校验文件时使用 `--out <新文件>`；
+- 凭证优先级：`--credentials` / `--api-client` / `--oauth-client` > 环境变量（`HARMONY_OPS_*`）> 项目 `.harmony-ops/` > 全局 `~/.harmony-ops/`。
+
+更多业务路径（内测分发、商店封面/视频海报顺序、元服务域名、APMS 符号表断点续传、内购商品与游戏后端回调）见 [专项操作](skills/harmony-ops/references/operations.md) · [接口分析](docs/connect-api.md) · [验证范围](docs/verification.md)。
+
+## Skill 管理与版本升级
+
+### 管理 AI Skill（支持 52 个 Agent）
+
+`harmony-ops` 将内置 Skill 写入共享目录 `~/.harmony-ops/skill-store/harmony-ops`，各 Agent 目录优先以软链接接入（Windows 无软链权限时自动回退为复制）；已存在非托管目录或外部软链时默认跳过保护，传 `-f` 可覆盖或转换为软链：
+
+```sh
+harmony-ops skill install                              # 自动检测本机已安装的 AI Agent 并接入
+harmony-ops skill install --agent claude-code,trae-cn  # 指定一个或多个 Agent
+harmony-ops skill install --project ./MyApp            # 安装到单个项目目录
+harmony-ops skill install --path /custom/dir -f        # 安装到任意自定义路径
+harmony-ops skill agents                               # 查看全部 52 个支持的 Agent 及检测状态
+harmony-ops skill status
+```
+
+### 升级 CLI 和 Skill
 
 ```sh
 harmony-ops upgrade --check
 harmony-ops upgrade
-harmony-ops upgrade --source atomgit
+harmony-ops upgrade --source github   # 默认 auto（AtomGit 优先并自动回退 GitHub）
 ```
 
-默认从 GitHub 获取最新稳定版。国内节点使用 `--source atomgit`，也可与 `--check` 共用。离线升级时，把对应平台的 ZIP 与同一发行版的 `SHA256SUMS` 放在同一目录，执行 `harmony-ops upgrade --file <ZIP路径>`。升级校验 SHA-256，在新目录准备好 CLI 和 Skill 后切换 `CURRENT`。下次调用使用新版本，业务凭证仍从应用工程和用户配置目录读取。
+离线升级可将对应平台的发行压缩包与 `SHA256SUMS` 放在同目录，运行 `harmony-ops upgrade --file <压缩包路径>`。升级完成会自动调用新版 `harmony-ops skill sync` 同步所有已注册的 Skill 目录。通过 Homebrew 安装的版本请执行：
 
-## 从源码开发与打包
+```sh
+brew upgrade harmony-ops && harmony-ops skill sync
+```
+
+---
+
+## 维护者参考：源码构建与打包
 
 ```sh
 go build -o bin/harmony-ops ./cmd/harmony-ops
-go test ./...
+go test -race ./...
 python3 scripts/package.py v0.1.0
 ```
 
-打包命令生成 `dist/v0.1.0/` 下的四个 ZIP 和 `SHA256SUMS`。维护者发布时，在两个仓库使用相同标签并上传同一次构建的五个文件，GitHub 与 AtomGit 都将该版本标记为最新稳定版。源码开发使用 `skills/harmony-ops` 和 `bin/harmony-ops`，发布包使用顶层启动程序。
+打包命令在 `dist/v0.1.0/` 下生成 6 个平台单文件包（`darwin`/`linux` `.tar.gz`、`windows` `.zip`）、`SHA256SUMS` 与 Homebrew Formula `harmony-ops.rb`。发布时在 GitHub 与 AtomGit 上传相同标签的 6 个平台包和 `SHA256SUMS`，并将 `harmony-ops.rb` 同步到 `anhao/homebrew-tap` 仓库。
 
-## 准备发布证书
-
-可用 `cert list` 查看已有发布证书，再用 `cert set-default --cert-id ID --scope global` 把选中的证书保存为全局生产默认值。应用需要独立证书时使用 `--scope project`。运行 `config resolve certificate` 可查看当前生效的文件，`cert ensure` 会按证书指纹核对并复用。
-
-先确认构建环境使用的签名身份。已有签名证书可按配置文件名精确复用，也可以提供该签名密钥的 CSR。
-
-```sh
-harmony-ops cert ensure --certificate release.cer
-harmony-ops cert ensure --csr release.csr --name "团队发布证书" --scope global
-```
-
-`--certificate` 使用项目或全局已导入的证书，只复用相同证书。`--csr` 验证 CSR 签名，并与账号有效发布证书的公钥匹配。仅当列表明确为空时才提交创建请求。已有记录但证书过期、密钥不匹配或下载失败时会返回错误。多个候选可用 `--cert-id` 指定，该参数也会禁止创建。证书和 CSR 都是公开材料，签包仍需构建环境持有对应私钥。
-
-成功返回 `action`（`reused` 或 `created`）、证书 ID、SHA-256 指纹和本地路径。证书默认保存在项目的 `certificates/<id>.cer`，`--scope global` 可改为全局。重复保存同一证书可直接复用。
-
-同一全局配置目录、同一 Service Account 的创建操作使用文件锁。提交前持久化请求标记；遇到超时或响应异常，可安全地用原命令再查一次。列表仍为空时保留标记并返回错误，匹配的证书出现在列表后自动恢复。只有在平台确认该申请未签发且不会继续处理后，才可移除错误中指出的单个 `.pending` 文件并重新申请。跨机器或不同 Service Account 在同一开发者账号下操作时应协调创建。
-
-## 给应用构建准备 Profile
-
-在含 `AppScope/app.json5` 的应用工程根目录执行。CLI 根据已验签的 Profile 类型选择产品：发布选 `release`，调试选 `default`。工程使用其他名称时传 `--product 产品名`，实际选中的产品会写入构建清单。CLI 读取该产品在 `build-profile.json5` 中覆盖的包名，未覆盖时使用 AppScope 的包名。
-
-```sh
-harmony-ops provision profile-fetch --app-id APP_ID --profile-id PROFILE_ID --certificate production.cer
-```
-
-包名、应用 ID、签名、有效期和所选证书通过校验后，命令返回 `bindingPath`。它默认指向 `.harmony-ops/profiles/<PROFILE_ID>.json`，保存应用 ID、包名、Profile ID、类型、到期时间、Profile 与证书指纹。构建工具以清单所在目录为基准解析 `profile` 和 `certpath`，即可获取配套的原始 .p7b 和固定版本的 .cer。更改默认生产证书不影响已保存的文件。若未指定证书，发布 Profile 优先匹配已配置的生产证书；没有适用配置时保存 Profile 自带的证书。已有单独 .p7b 可以重新执行上述命令补齐清单。私钥和密码由构建环境管理。
-
-## 全局和项目配置
-
-全局配置位于 `~/.harmony-ops/`，项目配置位于执行命令时的 `./.harmony-ops/`。每个目录可以各存一份 `service-account.json` 和 `api-client.json`，多份证书存入 `certificates/`，签名 Profile 存入 `profiles/`。
-
-在 HarmonyOS 开发者中心进入 **开发者管理 → 凭证 → 开发者级凭证**，按需要在「服务账号凭证」或「API客户端凭证」栏创建。创建开发者级凭证无需选择项目。已有可用的开发者级客户端可以复用。在应用工程目录导入后，CLI 从本地项目配置加载这份凭证。
-
-```sh
-harmony-ops config import service-account /path/to/private.json --scope global
-harmony-ops config import api-client /path/to/developer-api-client.json --scope project
-harmony-ops config resolve api-client
-harmony-ops config import certificate /path/to/release.cer --scope global
-harmony-ops config import keystore /path/to/release.p12 --scope global
-harmony-ops config resolve keystore release.p12
-harmony-ops config import profile /path/to/app-release.p7b
-harmony-ops config resolve service-account
-harmony-ops config resolve certificate release.cer
-harmony-ops cert list
-```
-
-示例中的 `harmony-ops` 表示已构建的可执行文件。导入默认写入项目目录，自动初始化存储，也可以显式运行 `config init --scope global` 或 `config init --scope project`。同名文件需要 `--replace` 才会被替换。证书和 Profile 默认保留原文件名，可通过 `--name` 指定名称。
-
-凭证解析顺序为 `--credentials`、`HARMONY_OPS_CREDENTIALS`、项目、全局。证书和 Profile 分别按文件名先查项目、再查全局。项目查找只看当前目录。凭证或材料已存在但不可用时会报错。初始化时创建内部 `.gitignore`。在 macOS/Linux，CLI 创建的目录权限为 0700、导入文件为 0600。
-
-业务命令成功时向 stdout 输出 JSON，错误写入 stderr 并以非零状态退出。`config resolve` 返回来源和路径，`cert list` 的 `expireTime` 是毫秒时间戳。
-
-`internal/cli` 负责 Cobra 参数和输出，`internal/provisioning` 负责签名材料业务，`internal/connect` 负责 Service Account 签名和 HTTP 传输。
-
-[Skill 入口](skills/harmony-ops/SKILL.md) · [接口分析](docs/connect-api.md)
-
-## 应用、报表与上架 API
-
-```sh
-harmony-ops app list
-harmony-ops app list --project-id PROJECT_ID
-harmony-ops app show --app-id APP_ID
-harmony-ops app versions --app-id APP_ID --body '{}'
-harmony-ops reports read --app-id APP_ID --kind downloads --days 7 --compare
-harmony-ops reports read --app-id APP_ID --kind users --dimension account --format EXCEL --out-dir ./exports
-harmony-ops upload file --app-id APP_ID --file ./signed.app --bind-package
-```
-
-命令分组包括 `app`、`testing`、`provision`、`upload`、`domain`、`reports`、`comments`、`products` 和 `assets`。各操作的 `--help` 列出 HTTP 方法、路径、参数、鉴权和对应官方参考页。使用重复的 `-p 字段=值` 传递相应路径、请求头或查询参数。请求体支持 `--body @request.json`。需要原始回执或下载签名时用 `--out <新文件>` 写到本地私有文件。
-
-每项业务按其支持的凭证类型选择。显式凭证参数优先，其次为环境变量、项目目录、全局目录。同层支持多种凭证时，依次选择 Service Account、API Client、OAuth Client。传入的凭证类型与接口不符时，CLI 会在发送请求前报错。
-
-API Client 凭证由 `--api-client <JSON>` 或 `HARMONY_OPS_API_CLIENT` 指定，字段为 `client_id` 和 `client_secret`。支持 OAuth 的商品接口还可通过 `--oauth-client` 或 `HARMONY_OPS_OAUTH_CLIENT` 指定含 `access_token` 的本地文件。
-
-`reports read` 按 UTC 统计，默认到昨天，支持按应用版本等条件过滤，例如 `--filter appVersion=1.0.0`。比较结果保留两个周期的原始行。中文表头下可加总的次数字段会附总数和差额，日活与累计用户数保留逐日值。超过单次允许范围的查询会分窗，文件按时间窗口保存。[验证范围](docs/verification.md)
-
-
-查询线上版本使用 `release status --app-id APP_ID`。下载指定 Profile 使用 `provision profile-fetch --app-id APP_ID --profile-id PROFILE_ID`。项目和全局配置也支持 `config import api-client FILE` 和 `config import oauth-client FILE`。商品图片、质量符号和游戏资源包分别使用 `products upload-image`、`reports upload-symbols`、`assets upload-file`。在玩及商城包括服务端回调，需要配置相应游戏密钥和业务后端。[专项操作](skills/harmony-ops/references/operations.md)
+[Skill 入口](skills/harmony-ops/SKILL.md) · [新手配置指南](docs/first-use.md) · [接口分析](docs/connect-api.md) · [验证范围](docs/verification.md)

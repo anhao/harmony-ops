@@ -1,8 +1,12 @@
+// Copyright 2026 anhao <im@alone88.cn>
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 
@@ -94,6 +98,78 @@ func configCommand() *cobra.Command {
 		}
 		return json.NewEncoder(cmd.OutOrStdout()).Encode(loc)
 	}}
-	group.AddCommand(init, imp, resolve)
+	setCmd := &cobra.Command{Use: "set <app-id|project-id|harmony-dir> <value>", Short: "Save a project default setting in .harmony-ops/project.json", Args: cobra.ExactArgs(2), RunE: func(cmd *cobra.Command, args []string) error {
+		store, err := config.Current()
+		if err != nil {
+			return err
+		}
+		ps, loc, err := store.SetProjectSetting(args[0], args[1])
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{"location": loc, "settings": ps})
+	}}
+	getCmd := &cobra.Command{Use: "get [app-id|project-id|harmony-dir]", Short: "Read project default settings as JSON", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+		store, err := config.Current()
+		if err != nil {
+			return err
+		}
+		ps, err := store.LoadProjectSettings()
+		if err != nil {
+			return err
+		}
+		if len(args) == 0 {
+			return json.NewEncoder(cmd.OutOrStdout()).Encode(ps)
+		}
+		var value string
+		switch args[0] {
+		case "app-id":
+			value = ps.AppID
+		case "project-id":
+			value = ps.ProjectID
+		case "harmony-dir":
+			value = ps.HarmonyDir
+		default:
+			return fmt.Errorf("unknown setting %q (use app-id, project-id or harmony-dir)", args[0])
+		}
+		return json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]string{"key": args[0], "value": value})
+	}}
+	unsetCmd := &cobra.Command{Use: "unset <app-id|project-id|harmony-dir>", Short: "Clear a project default setting", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+		store, err := config.Current()
+		if err != nil {
+			return err
+		}
+		ps, loc, err := store.UnsetProjectSetting(args[0])
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{"location": loc, "settings": ps})
+	}}
+	group.AddCommand(init, imp, resolve, setCmd, getCmd, unsetCmd)
 	return group
+}
+
+func resolveAppID(explicit string) (string, error) {
+	if explicit != "" {
+		return explicit, nil
+	}
+	store, err := config.Current()
+	if err == nil {
+		if ps, loadErr := store.LoadProjectSettings(); loadErr == nil && ps.AppID != "" {
+			return ps.AppID, nil
+		}
+	}
+	return "", errors.New("missing --app-id (pass --app-id or set a project default with 'harmony-ops config set app-id <ID>')")
+}
+
+func defaultProjectAppID() string {
+	store, err := config.Current()
+	if err != nil {
+		return ""
+	}
+	ps, err := store.LoadProjectSettings()
+	if err != nil {
+		return ""
+	}
+	return ps.AppID
 }

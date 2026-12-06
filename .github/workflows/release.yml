@@ -1,0 +1,138 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Stable SemVer version (e.g. v0.1.0 or 0.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & Publish Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve and validate SemVer tag (vX.Y.Z)
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            raw="${INPUT_VERSION}"
+            case "$raw" in
+              v*) tag="$raw" ;;
+              *)  tag="v${raw}" ;;
+            esac
+          else
+            tag="${GITHUB_REF_NAME}"
+          fi
+          if ! printf '%s' "$tag" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
+            echo "Invalid release version '${tag}'. Expected strict SemVer vX.Y.Z (e.g. v0.1.0)." >&2
+            exit 1
+          fi
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "Release tag: ${tag}"
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@v7
+        with:
+          version: latest
+
+      - name: Run quality gate
+        run: |
+          sh -n install.sh
+          python3 -m py_compile scripts/package.py scripts/sync_atomgit_release.py
+          go vet ./...
+          go test -race ./...
+
+      - name: Build 6-platform archives, SHA256SUMS, and Homebrew Formula
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          python3 scripts/package.py "${TAG}"
+          (cd "dist/${TAG}" && sha256sum -c SHA256SUMS)
+          ls -la "dist/${TAG}"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "GitHub Release ${TAG} already exists; refusing to overwrite." >&2
+            exit 1
+          fi
+          gh release create "${TAG}" \
+            "dist/${TAG}"/*.tar.gz \
+            "dist/${TAG}"/*.zip \
+            "dist/${TAG}/SHA256SUMS" \
+            "dist/${TAG}/harmony-ops.rb" \
+            --target "${GITHUB_SHA}" \
+            --title "${TAG}" \
+            --generate-notes \
+            --latest
+
+      - name: Sync Homebrew Formula to anhao/homebrew-tap (optional)
+        env:
+          HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if [ -z "${HOMEBREW_TAP_DEPLOY_KEY}" ] && [ -z "${HOMEBREW_TAP_TOKEN}" ]; then
+            echo "Neither HOMEBREW_TAP_DEPLOY_KEY nor HOMEBREW_TAP_TOKEN is set; skipping Homebrew Tap sync."
+            exit 0
+          fi
+          rm -rf /tmp/homebrew-tap
+          if [ -n "${HOMEBREW_TAP_DEPLOY_KEY}" ]; then
+            ssh_dir="$(mktemp -d)"
+            chmod 700 "${ssh_dir}"
+            trap 'rm -rf "${ssh_dir}"' EXIT
+            printf '%s\n' "${HOMEBREW_TAP_DEPLOY_KEY}" > "${ssh_dir}/id_ed25519"
+            chmod 600 "${ssh_dir}/id_ed25519"
+            ssh-keyscan -t ed25519 github.com > "${ssh_dir}/known_hosts" 2>/dev/null
+            export GIT_SSH_COMMAND="ssh -i ${ssh_dir}/id_ed25519 -o IdentitiesOnly=yes -o UserKnownHostsFile=${ssh_dir}/known_hosts -o StrictHostKeyChecking=yes"
+            git clone git@github.com:anhao/homebrew-tap.git /tmp/homebrew-tap
+          else
+            git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/anhao/homebrew-tap.git" /tmp/homebrew-tap
+          fi
+          mkdir -p /tmp/homebrew-tap/Formula
+          cp "dist/${TAG}/harmony-ops.rb" /tmp/homebrew-tap/Formula/harmony-ops.rb
+          cd /tmp/homebrew-tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet Formula/harmony-ops.rb && [ -z "$(git ls-files --others --exclude-standard Formula/harmony-ops.rb)" ]; then
+            echo "Formula/harmony-ops.rb already up to date."
+            exit 0
+          fi
+          git add Formula/harmony-ops.rb
+          git commit -m "harmony-ops ${TAG}"
+          git push origin HEAD
+
+      - name: Sync Release and artifacts to AtomGit (optional)
+        env:
+          ATOMGIT_TOKEN: ${{ secrets.ATOMGIT_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if [ -z "${ATOMGIT_TOKEN}" ]; then
+            echo "ATOMGIT_TOKEN not set; skipping AtomGit sync."
+            exit 0
+          fi
+          git push "https://oauth2:${ATOMGIT_TOKEN}@atomgit.com/qq_15502821/harmony-ops.git" \
+            "HEAD:refs/heads/main" \
+            "HEAD:refs/tags/${TAG}"
+          python3 scripts/sync_atomgit_release.py "${TAG}" "dist/${TAG}"

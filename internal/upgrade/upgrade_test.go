@@ -1,8 +1,13 @@
+// Copyright 2026 anhao <im@alone88.cn>
+// SPDX-License-Identifier: Apache-2.0
+
 package upgrade
 
 import (
+	"archive/tar"
 	"archive/zip"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -11,56 +16,93 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"harmony-ops/internal/distribution"
+	"harmony-ops/internal/skill"
 )
 
-func testArchive(t *testing.T, tag string, extra ...string) []byte {
+func testArchive(t *testing.T, payload []byte, extra ...string) []byte {
 	t.Helper()
 	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
-	files := append([]string{distribution.Binary(), "GUIDE.md", "references/operations.md", "references/credentials.md"}, extra...)
-	for _, name := range files {
-		f, err := zw.Create("harmony-ops/versions/" + tag + "/" + name)
-		if err != nil {
+	if runtime.GOOS == "windows" {
+		zw := zip.NewWriter(&buf)
+		files := append([]string{distribution.Binary()}, extra...)
+		for _, name := range files {
+			f, err := zw.Create(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = f.Write(payload); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := zw.Close(); err != nil {
 			t.Fatal(err)
 		}
-		if _, err = f.Write([]byte("fixture")); err != nil {
+		return buf.Bytes()
+	}
+	gw := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gw)
+	files := append([]string{distribution.Binary()}, extra...)
+	for _, name := range files {
+		hdr := &tar.Header{Name: name, Mode: 0755, Size: int64(len(payload)), Typeflag: tar.TypeReg}
+		if err := tw.WriteHeader(hdr); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write(payload); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := zw.Close(); err != nil {
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gw.Close(); err != nil {
 		t.Fatal(err)
 	}
 	return buf.Bytes()
 }
 
-func testRoot(t *testing.T) string {
+func testExe(t *testing.T) (exe, lockPath string) {
 	t.Helper()
-	root := t.TempDir()
-	if err := os.Mkdir(filepath.Join(root, "versions"), 0755); err != nil {
+	dir := t.TempDir()
+	exe = filepath.Join(dir, distribution.Binary())
+	if err := os.WriteFile(exe, []byte("old-binary"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "CURRENT"), []byte("v0.9.0\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	return root
+	return exe, filepath.Join(dir, ".upgrade.lock")
 }
 
 type transportFunc func(*http.Request) (*http.Response, error)
 
 func (f transportFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func TestReleaseSources(t *testing.T) {
+func stubSkillSync(t *testing.T) *atomic.Int32 {
+	t.Helper()
+	var calls atomic.Int32
+	old := syncSkillsFunc
+	syncSkillsFunc = func(ctx context.Context, exe string) (skill.Report, error) {
+		calls.Add(1)
+		return skill.Report{
+			Version: "v0.10.0",
+			Targets: []skill.TargetResult{{Path: "/tmp/skill", Status: "updated", Registered: true}},
+		}, nil
+	}
+	t.Cleanup(func() { syncSkillsFunc = old })
+	return &calls
+}
+
+func TestReleaseSourcesAndSkillSync(t *testing.T) {
 	for _, source := range []string{"github", "atomgit"} {
 		t.Run(source, func(t *testing.T) {
-			root := testRoot(t)
+			exe, lockPath := testExe(t)
+			syncCalls := stubSkillSync(t)
 			tag := "v0.10.0"
 			name := filename(tag)
-			data := testArchive(t, tag)
+			data := testArchive(t, []byte("new-binary-"+source))
 			var downloads atomic.Int32
 			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
@@ -91,37 +133,99 @@ func TestReleaseSources(t *testing.T) {
 				return server.Client().Transport.RoundTrip(r)
 			})}
 			defer func() { client = old }()
+
 			ctx := context.Background()
-			check, err := runAt(ctx, root, source, true, "")
+			check, err := runFor(ctx, exe, "v0.9.0", lockPath, source, true, "")
 			if err != nil || check.Status != "available" || downloads.Load() != 0 {
 				t.Fatalf("check: %+v, %v", check, err)
 			}
-			for _, want := range []string{"updated", "up_to_date"} {
-				result, err := runAt(ctx, root, source, false, "")
-				if err != nil || result.Status != want || result.Current != tag {
-					t.Fatalf("install: %+v, %v", result, err)
-				}
+			result, err := runFor(ctx, exe, "v0.9.0", lockPath, source, false, "")
+			if err != nil || result.Status != "updated" || result.Current != tag || len(result.Skills) != 1 {
+				t.Fatalf("install: %+v, %v", result, err)
 			}
-			if downloads.Load() != 1 {
-				t.Fatal("unexpected download count")
+			if syncCalls.Load() != 1 || downloads.Load() != 1 {
+				t.Fatalf("unexpected counts: sync=%d downloads=%d", syncCalls.Load(), downloads.Load())
+			}
+			gotBin, err := os.ReadFile(exe)
+			if err != nil || string(gotBin) != "new-binary-"+source {
+				t.Fatalf("binary not replaced: %q (%v)", string(gotBin), err)
+			}
+			upToDate, err := runFor(ctx, exe, tag, lockPath, source, false, "")
+			if err != nil || upToDate.Status != "up_to_date" {
+				t.Fatalf("expected up_to_date: %+v, %v", upToDate, err)
 			}
 		})
 	}
 }
 
-func TestInvalidUpdatePreservesCurrent(t *testing.T) {
+func TestAutoFallsBackFromAtomGitToGitHub(t *testing.T) {
+	exe, lockPath := testExe(t)
+	stubSkillSync(t)
+	tag := "v0.10.0"
+	name := filename(tag)
+	data := testArchive(t, []byte("github-fallback-bin"))
+	var atomgitHits, githubHits atomic.Int32
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Host == "api.atomgit.com":
+			atomgitHits.Add(1)
+			http.Error(w, "upstream unavailable", http.StatusBadGateway)
+		case r.Host == "api.github.com":
+			githubHits.Add(1)
+			assets := []map[string]string{
+				{"name": "SHA256SUMS", "browser_download_url": "https://assets.example/SHA256SUMS"},
+				{"name": name, "browser_download_url": "https://assets.example/" + name},
+			}
+			json.NewEncoder(w).Encode(map[string]any{"tag_name": tag, "assets": assets})
+		case r.URL.Path == "/SHA256SUMS":
+			fmt.Fprintf(w, "%x  %s\n", sha256.Sum256(data), name)
+		case r.URL.Path == "/"+name:
+			w.Write(data)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	old := client
+	client = &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
+		r = r.Clone(r.Context())
+		r.Host = r.URL.Host
+		r.URL.Host = server.Listener.Addr().String()
+		return server.Client().Transport.RoundTrip(r)
+	})}
+	defer func() { client = old }()
+
+	res, err := runFor(context.Background(), exe, "v0.9.0", lockPath, "auto", false, "")
+	if err != nil || res.Source != "github" || res.Status != "updated" {
+		t.Fatalf("expected fallback to github, got %+v (%v)", res, err)
+	}
+	if atomgitHits.Load() != 1 || githubHits.Load() != 1 {
+		t.Fatalf("expected atomgit then github, got atomgit=%d github=%d", atomgitHits.Load(), githubHits.Load())
+	}
+}
+
+func TestHomebrewInstallPromptsBrewUpgrade(t *testing.T) {
+	brewPath := "/opt/homebrew/Cellar/harmony-ops/0.2.0/bin/harmony-ops"
+	_, err := runFor(context.Background(), brewPath, "v0.2.0", filepath.Join(t.TempDir(), "lock"), "auto", false, "")
+	if err == nil || !strings.Contains(err.Error(), "brew upgrade harmony-ops") {
+		t.Fatalf("expected brew upgrade guidance, got: %v", err)
+	}
+}
+
+func TestInvalidUpdatePreservesBinary(t *testing.T) {
 	tag := "v1.0.0"
 	for _, scenario := range []string{"bad checksum", "unexpected path", "duplicate binary"} {
 		t.Run(scenario, func(t *testing.T) {
-			root := testRoot(t)
+			exe, lockPath := testExe(t)
+			stubSkillSync(t)
 			var extra []string
 			if scenario == "unexpected path" {
-				extra = []string{"references/../../outside.md"}
+				extra = []string{"../outside"}
 			}
 			if scenario == "duplicate binary" {
 				extra = []string{distribution.Binary()}
 			}
-			data := testArchive(t, tag, extra...)
+			data := testArchive(t, []byte("new-binary"), extra...)
 			name := filename(tag)
 			archive := filepath.Join(t.TempDir(), name)
 			digest := fmt.Sprintf("%x", sha256.Sum256(data))
@@ -134,16 +238,12 @@ func TestInvalidUpdatePreservesCurrent(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(filepath.Dir(archive), "SHA256SUMS"), []byte(digest+"  "+name), 0600); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := runAt(context.Background(), root, "", false, archive); err == nil {
+			if _, err := runFor(context.Background(), exe, "v0.9.0", lockPath, "", false, archive); err == nil {
 				t.Fatal("invalid update accepted")
 			}
-			active, err := distribution.Active(root)
-			if err != nil || active != "v0.9.0" {
-				t.Fatalf("current: %s, %v", active, err)
-			}
-			entries, err := os.ReadDir(filepath.Join(root, "versions"))
-			if err != nil || len(entries) != 0 {
-				t.Fatalf("partial install: %v %v", entries, err)
+			got, err := os.ReadFile(exe)
+			if err != nil || string(got) != "old-binary" {
+				t.Fatalf("existing binary modified: %q (%v)", string(got), err)
 			}
 		})
 	}

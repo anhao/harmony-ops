@@ -1,3 +1,6 @@
+// Copyright 2026 anhao <im@alone88.cn>
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -22,6 +25,10 @@ func reportRead() *cobra.Command {
 	var filters []string
 	cmd := &cobra.Command{Use: "read", Short: "Download and parse UTC CSV/Excel reports and compare the preceding period", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 		var err error
+		opts.AppID, err = resolveAppID(opts.AppID)
+		if err != nil {
+			return err
+		}
 		if days < 1 {
 			return errors.New("--days must be positive")
 		}
@@ -112,8 +119,7 @@ func reportRead() *cobra.Command {
 		return json.NewEncoder(cmd.OutOrStdout()).Encode(result)
 	}}
 	f := cmd.Flags()
-	f.StringVar(&opts.AppID, "app-id", "", "application ID")
-	cmd.MarkFlagRequired("app-id")
+	f.StringVar(&opts.AppID, "app-id", "", "application ID (defaults to project config app-id)")
 	f.StringVar(&opts.Kind, "kind", "downloads", "downloads, users, failures or fa")
 	f.StringVar(&opts.Dimension, "dimension", "account", "account or device for user analysis")
 	f.StringVar(&opts.Group, "group-by", "", "Huawei report grouping")

@@ -1,3 +1,6 @@
+// Copyright 2026 anhao <im@alone88.cn>
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -16,20 +19,63 @@ import (
 	"harmony-ops/internal/provisioning"
 )
 
+const (
+	subGroupWorkflow = "workflows"
+	subGroupAPI      = "api"
+)
+
+var groupMeta = map[string]struct {
+	short   string
+	groupID string
+}{
+	"app":       {short: "App discovery, store copy/media, qualifications, privacy, issues, and takedown", groupID: groupCore},
+	"provision": {short: "Signing Profiles, verified profile-fetch, devices, ACLs, and cert fingerprints", groupID: groupCore},
+	"reports":   {short: "Download/user/atomic-service analytics, quality trends, and APMS symbols", groupID: groupCore},
+	"upload":    {short: "Upload commercial packages or media assets and verify compilation", groupID: groupCore},
+	"testing":   {short: "Open/closed test versions, test groups, invitations, self-check, and feedback", groupID: groupDomain},
+	"comments":  {short: "App user reviews, ratings, and review replies", groupID: groupDomain},
+	"domain":    {short: "Atomic service server/business domains and verification files", groupID: groupDomain},
+	"products":  {short: "In-app products, subscriptions, promotions, and product images", groupID: groupDomain},
+	"assets":    {short: "Background game/app resource packages and versions", groupID: groupDomain},
+}
+
 func addOperations(root *cobra.Command) {
 	groups := map[string]*cobra.Command{}
+	workflowGroups := map[string]bool{
+		"app":       true,
+		"provision": true,
+		"upload":    true,
+		"reports":   true,
+		"products":  true,
+		"assets":    true,
+	}
+
 	for _, op := range operations.Catalog {
 		group := groups[op.Group]
 		if group == nil {
-			group = &cobra.Command{Use: op.Group, Short: "Huawei " + op.Group + " operations"}
+			meta, ok := groupMeta[op.Group]
+			short := "Huawei " + op.Group + " operations"
+			gid := groupDomain
+			if ok {
+				short = meta.short
+				gid = meta.groupID
+			}
+			group = &cobra.Command{Use: op.Group, Short: short, GroupID: gid}
+			if workflowGroups[op.Group] {
+				group.AddGroup(
+					&cobra.Group{ID: subGroupWorkflow, Title: "Recommended Workflows:"},
+					&cobra.Group{ID: subGroupAPI, Title: "Connect API Operations:"},
+				)
+			}
 			groups[op.Group] = group
 			root.AddCommand(group)
 		}
 		if op.Group == "app" && op.Name == "submit" {
 			var id string
 			verified := releaseAction("submit", &id)
-			verified.Flags().StringVar(&id, "app-id", "", "application ID")
-			verified.MarkFlagRequired("app-id")
+			verified.Short = "Alias of 'release submit': verify version/package and submit once"
+			verified.Flags().StringVar(&id, "app-id", "", "application ID (defaults to project config app-id)")
+			verified.GroupID = subGroupWorkflow
 			group.AddCommand(verified)
 			continue
 		}
@@ -54,8 +100,12 @@ func addOperations(root *cobra.Command) {
 			if err != nil {
 				return err
 			}
-			if appID != "" {
-				body, err = applyAppID(op, params, body, appID)
+			effectiveAppID := appID
+			if effectiveAppID == "" && requiresAppID(op) && !hasExplicitAppID(op, params, body) {
+				effectiveAppID = defaultProjectAppID()
+			}
+			if effectiveAppID != "" {
+				body, err = applyAppID(op, params, body, effectiveAppID)
 				if err != nil {
 					return err
 				}
@@ -113,9 +163,12 @@ func addOperations(root *cobra.Command) {
 			_, err = fmt.Fprintln(cmd.OutOrStdout(), string(bytes.TrimSpace(raw)))
 			return err
 		}}
+		if workflowGroups[op.Group] {
+			cmd.GroupID = subGroupAPI
+		}
 		cmd.Flags().StringArrayVarP(&values, "param", "p", nil, "official header, query or path field as key=value; repeat for lists")
 		if appParameter(op) != "" || bodyContainsAppID(op) {
-			cmd.Flags().StringVar(&appID, "app-id", "", "application ID")
+			cmd.Flags().StringVar(&appID, "app-id", "", "application ID (defaults to project config app-id when required)")
 		}
 		if len(op.BodyFields) > 0 {
 			cmd.Long += "\nJSON body fields (! required by the reference): " + strings.Join(op.BodyFields, ", ")
@@ -125,10 +178,15 @@ func addOperations(root *cobra.Command) {
 		group.AddCommand(cmd)
 	}
 	additionalTransfers(groups)
-	groups["app"].AddCommand(appList())
-	groups["provision"].AddCommand(profileFetch())
-	groups["upload"].AddCommand(uploadFile())
-	groups["reports"].AddCommand(reportRead())
+
+	addWorkflow := func(group string, cmd *cobra.Command) {
+		cmd.GroupID = subGroupWorkflow
+		groups[group].AddCommand(cmd)
+	}
+	addWorkflow("app", appList())
+	addWorkflow("provision", profileFetch())
+	addWorkflow("upload", uploadFile())
+	addWorkflow("reports", reportRead())
 }
 
 func saveOutput(path string, data []byte) error {
@@ -161,6 +219,30 @@ func appParameter(op operations.Operation) string {
 
 func bodyContainsAppID(op operations.Operation) bool {
 	return slices.Contains(op.BodyFields, "appId!") || slices.Contains(op.BodyFields, "appId")
+}
+
+func requiresAppID(op operations.Operation) bool {
+	for _, p := range op.Parameters() {
+		if p == "appId!" || p == "x-app-id!" {
+			return true
+		}
+	}
+	return slices.Contains(op.BodyFields, "appId!")
+}
+
+func hasExplicitAppID(op operations.Operation, params url.Values, body []byte) bool {
+	if key := appParameter(op); key != "" && params.Has(key) {
+		return true
+	}
+	if len(body) > 0 && bodyContainsAppID(op) {
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(body, &fields) == nil {
+			if _, ok := fields["appId"]; ok {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func applyAppID(op operations.Operation, params url.Values, body json.RawMessage, id string) (json.RawMessage, error) {

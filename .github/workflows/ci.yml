@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint & Script Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@v7
+        with:
+          version: latest
+
+      - name: Check shell and Python scripts
+        run: |
+          sh -n install.sh
+          python3 -m py_compile scripts/package.py scripts/sync_atomgit_release.py
+
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Run go vet
+        run: go vet ./...
+
+      - name: Run tests (Unix with -race)
+        if: runner.os != 'Windows'
+        run: go test -race ./...
+
+      - name: Run tests (Windows)
+        if: runner.os == 'Windows'
+        run: go test ./...
+
+  package-check:
+    name: Verify 6-Platform Packaging
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Dry-run package.py and verify SHA256SUMS
+        run: |
+          python3 scripts/package.py v0.0.0 --out /tmp/dist-check
+          ls -la /tmp/dist-check/v0.0.0
+          (cd /tmp/dist-check/v0.0.0 && sha256sum -c SHA256SUMS)
+          test -s /tmp/dist-check/v0.0.0/harmony-ops.rb
