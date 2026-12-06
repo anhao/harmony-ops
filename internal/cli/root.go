@@ -28,7 +28,7 @@ func New() *cobra.Command {
 		}
 		return json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{"certificates": certs})
 	}}
-	cert.AddCommand(list, ensureCommand())
+	cert.AddCommand(list, ensureCommand(), setDefaultCertificateCommand())
 	root.AddCommand(cert, configCommand(), gameGroup())
 	root.AddCommand(releaseGroup(), upgradeCommand())
 	addOperations(root)

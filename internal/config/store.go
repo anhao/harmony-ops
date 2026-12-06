@@ -12,6 +12,8 @@ import (
 	"strings"
 )
 
+const ProductionCertificate = "production.cer"
+
 type Scope string
 
 const (
@@ -156,6 +158,9 @@ func (s Store) Import(scope Scope, kind, name string, data []byte, replace bool)
 }
 
 func (s Store) Resolve(kind, name string) (Location, error) {
+	if kind == "certificate" && name == "" {
+		name = ProductionCertificate
+	}
 	rel, err := assetPath(kind, name)
 	if err != nil {
 		return Location{}, err

@@ -81,7 +81,7 @@ func match(ctx context.Context, api CertificateAPI, entries []certEntry, key, ex
 		if err != nil {
 			return result, err
 		}
-		if now.Before(cert.NotBefore) || !now.Before(cert.NotAfter) || !bytes.Equal(cert.RawSubjectPublicKeyInfo, key) {
+		if now.Before(cert.NotBefore) || !now.Before(cert.NotAfter) || (key != nil && !bytes.Equal(cert.RawSubjectPublicKeyInfo, key)) {
 			continue
 		}
 		if exact != nil && !bytes.Equal(exact, cert.Raw) {
@@ -96,6 +96,19 @@ func match(ctx context.Context, api CertificateAPI, entries []certEntry, key, ex
 		return result, errors.New("no valid matching release certificate; check the signing identity, certificate ID and expiry")
 	}
 	return result, nil
+}
+
+// SelectReleaseCertificate downloads an existing release certificate by its exact
+// account ID. The caller is explicitly selecting the identity for future reuse.
+func SelectReleaseCertificate(ctx context.Context, api CertificateAPI, id string) (EnsuredCertificate, error) {
+	if id == "" {
+		return EnsuredCertificate{}, errors.New("an existing release certificate ID is required")
+	}
+	entries, err := releaseEntries(ctx, api)
+	if err != nil {
+		return EnsuredCertificate{}, err
+	}
+	return match(ctx, api, entries, nil, nil, id)
 }
 
 func clearPending(path string) error {

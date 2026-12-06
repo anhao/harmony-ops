@@ -53,6 +53,8 @@ python3 scripts/package.py v0.1.0
 
 ## 准备发布证书
 
+可用 `cert list` 查看已有发布证书，再用 `cert set-default --cert-id ID --scope global` 把选中的证书保存为全局生产默认值。应用需要独立证书时使用 `--scope project`。运行 `config resolve certificate` 可查看当前生效的文件，`cert ensure` 会按证书指纹核对并复用。
+
 先确认构建环境使用的签名身份。已有签名证书可按配置文件名精确复用，也可以提供该签名密钥的 CSR。
 
 ```sh

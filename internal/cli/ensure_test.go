@@ -102,6 +102,12 @@ func TestEnsureCommandWithConfiguredAssets(t *testing.T) {
 	first := run("cert", "ensure", "--csr", "release.csr", "--scope", "global")
 	second := run("cert", "ensure", "--certificate", "42.cer")
 	third := run("cert", "ensure", "--csr", "release.csr", "--cert-id", "42")
+	selected := run("cert", "set-default", "--cert-id", "42", "--scope", "global")
+	defaultLocation := run("config", "resolve", "certificate")
+	reused := run("cert", "ensure")
+	if defaultLocation["source"] != "global" || filepath.Base(defaultLocation["path"].(string)) != "production.cer" || selected["sha256"] != first["sha256"] || reused["sha256"] != selected["sha256"] || reused["action"] != "reused" {
+		t.Fatal("default certificate was not selected and reused")
+	}
 	if created != 1 || first["action"] != "created" || second["action"] != "reused" || third["action"] != "reused" {
 		t.Fatal("unexpected create/reuse results")
 	}
