@@ -125,6 +125,7 @@ func addOperations(root *cobra.Command) {
 		group.AddCommand(cmd)
 	}
 	additionalTransfers(groups)
+	groups["app"].AddCommand(appList())
 	groups["provision"].AddCommand(profileFetch())
 	groups["upload"].AddCommand(uploadFile())
 	groups["reports"].AddCommand(reportRead())

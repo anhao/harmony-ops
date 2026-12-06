@@ -110,6 +110,8 @@ harmony-ops cert list
 ## 应用、报表与上架 API
 
 ```sh
+harmony-ops app list
+harmony-ops app list --project-id PROJECT_ID
 harmony-ops app show --app-id APP_ID
 harmony-ops app versions --app-id APP_ID --body '{}'
 harmony-ops reports read --app-id APP_ID --kind downloads --days 7 --compare

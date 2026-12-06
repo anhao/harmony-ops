@@ -13,6 +13,8 @@ description: 通过 Go CLI 运营华为 AppGallery Connect 上的鸿蒙应用和
 
 ## 查应用状态与运营数据
 
+列出账号下的应用，或只有应用名称时，用 `app list`（Service Account）读取各项目的 `appList`，按应用名或包名定位 App ID；已知项目 ID 可用 `--project-id ID`。列表包含不同发布状态的应用。
+
 1. 已知 appId 时执行 `release status --app-id APP_ID`。只有包名时用 `app resolve --help` 核对查询参数。报告已上架版本、当前编辑版本和目标版本审核状态。把 API 受理、审核中、已上架分别记录。
 2. 按用户要求选择 `reports read --kind users|downloads|failures|fa --app-id APP_ID`。指定 `--from YYYYMMDD --to YYYYMMDD` 或 `--days 7`，使用 `--compare` 对比前一个等长周期。用户分析区分账号和设备维度。按 UTC 报告日期范围，保留分组、原始表头及单位。累计用户、日活和比例不能跨日相加。只有表头时报告该条件下无数据行。
 3. 用户、下载安装、安装失败及元服务分发报表支持 Service Account。评论评分、运行质量、商品按接口使用 API Client 或明确支持的商品 OAuth Client。仅在调用的接口确实需要时索取相应文件路径。
