@@ -12,6 +12,7 @@ import (
 	"github.com/smallstep/pkcs7"
 
 	"harmony-ops/internal/operations"
+	"harmony-ops/internal/project"
 	"harmony-ops/internal/signing"
 )
 
@@ -20,6 +21,7 @@ type ProfileArtifact struct {
 	AppID               string    `json:"appId"`
 	Bundle              string    `json:"bundleName"`
 	Type                string    `json:"profileType"`
+	Product             string    `json:"product"`
 	CertID              string    `json:"certId,omitempty"`
 	ExpiresAt           time.Time `json:"expiresAt"`
 	CertificateSHA256   string    `json:"certificateSHA256"`
@@ -33,7 +35,7 @@ type ProfileClient interface {
 	Download(context.Context, string, int64) ([]byte, error)
 }
 
-func FetchProfile(ctx context.Context, c ProfileClient, appID, id, bundle string) (ProfileArtifact, error) {
+func FetchProfile(ctx context.Context, c ProfileClient, appID, id string, products project.Products, requestedProduct string) (ProfileArtifact, error) {
 	var result ProfileArtifact
 	op, _ := operations.Find("provision", "profiles")
 	raw, err := op.Call(ctx, c, url.Values{"appId": {appID}, "provisionId": {id}}, nil)
@@ -78,8 +80,9 @@ func FetchProfile(ctx context.Context, c ProfileClient, appID, id, bundle string
 	if json.Unmarshal(cms.Content, &doc) != nil || doc.Bundle.AppID != appID || doc.Bundle.Name == "" || doc.Validity.Start > now || doc.Validity.End <= now {
 		return result, errors.New("invalid signed profile identity or validity")
 	}
-	if bundle == "" || doc.Bundle.Name != bundle {
-		return result, fmt.Errorf("signed Profile bundleName %q does not match project bundleName %q", doc.Bundle.Name, bundle)
+	product, err := products.Match(requestedProduct, doc.Type, doc.Bundle.Name)
+	if err != nil {
+		return result, err
 	}
 	embedded := doc.Bundle.Release
 	if embedded == "" {
@@ -94,7 +97,7 @@ func FetchProfile(ctx context.Context, c ProfileClient, appID, id, bundle string
 	}
 	expires := min(time.Unix(doc.Validity.End, 0).UnixMilli(), p.ExpireTime, cert.NotAfter.UnixMilli())
 	return ProfileArtifact{
-		ID: id, AppID: appID, Bundle: doc.Bundle.Name, Type: doc.Type,
+		ID: id, AppID: appID, Bundle: doc.Bundle.Name, Type: doc.Type, Product: product,
 		CertID: p.CertID, ExpiresAt: time.UnixMilli(expires).UTC(),
 		CertificateSHA256: fmt.Sprintf("%x", sha256.Sum256(cert.Raw)),
 		SHA256:            fmt.Sprintf("%x", sha256.Sum256(data)),

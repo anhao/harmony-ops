@@ -70,7 +70,7 @@ harmony-ops cert ensure --csr release.csr --name "团队发布证书" --scope gl
 
 ## 给应用构建准备 Profile
 
-在含 `AppScope/app.json5` 的应用工程根目录执行。多产品工程通过 `--product` 指定构建目标，默认选择 `default`。CLI 读取该产品在 `build-profile.json5` 中覆盖的包名，未覆盖时使用 AppScope 的包名。
+在含 `AppScope/app.json5` 的应用工程根目录执行。CLI 根据已验签的 Profile 类型选择产品：发布选 `release`，调试选 `default`。工程使用其他名称时传 `--product 产品名`，实际选中的产品会写入构建清单。CLI 读取该产品在 `build-profile.json5` 中覆盖的包名，未覆盖时使用 AppScope 的包名。
 
 ```sh
 harmony-ops provision profile-fetch --app-id APP_ID --profile-id PROFILE_ID --certificate production.cer

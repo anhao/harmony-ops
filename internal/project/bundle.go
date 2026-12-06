@@ -23,13 +23,15 @@ func readConfig(path string, dest any) error {
 	return nil
 }
 
-// Bundle reads the selected product's override, falling back to AppScope.
-func Bundle(root, product string) (string, error) {
+// Products maps each declared product to its effective bundle name.
+type Products map[string]string
+
+func ReadProducts(root string) (Products, error) {
 	var manifest struct {
 		App struct{ BundleName string }
 	}
 	if err := readConfig(filepath.Join(root, "AppScope", "app.json5"), &manifest); err != nil {
-		return "", fmt.Errorf("read HarmonyOS application manifest from the project root: %w", err)
+		return nil, fmt.Errorf("read HarmonyOS application manifest from the project root: %w", err)
 	}
 	var build struct {
 		App struct {
@@ -38,26 +40,44 @@ func Bundle(root, product string) (string, error) {
 	}
 	err := readConfig(filepath.Join(root, "build-profile.json5"), &build)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return "", err
+		return nil, err
 	}
-	bundle := manifest.App.BundleName
-	found := false
+	products := Products{}
+	if len(build.App.Products) == 0 {
+		products["default"] = manifest.App.BundleName
+	}
 	for _, p := range build.App.Products {
-		if p.Name == product {
-			if found {
-				return "", fmt.Errorf("ambiguous product %q", product)
-			}
-			found = true
-			if p.BundleName != "" {
-				bundle = p.BundleName
-			}
+		if _, exists := products[p.Name]; exists || p.Name == "" {
+			return nil, fmt.Errorf("missing or duplicate HarmonyOS product name %q", p.Name)
+		}
+		bundle := p.BundleName
+		if bundle == "" {
+			bundle = manifest.App.BundleName
+		}
+		products[p.Name] = bundle
+	}
+	return products, nil
+}
+
+// Match uses the signed Profile type to disambiguate products that share a bundle.
+func (products Products) Match(requested, profileType, signedBundle string) (string, error) {
+	name := requested
+	if name == "" {
+		switch profileType {
+		case "release":
+			name = "release"
+		case "debug":
+			name = "default"
+		default:
+			return "", fmt.Errorf("specify --product for Profile type %q", profileType)
 		}
 	}
-	if product == "" || (!found && (product != "default" || len(build.App.Products) > 0)) {
-		return "", fmt.Errorf("unknown HarmonyOS product %q", product)
+	bundle, exists := products[name]
+	if !exists {
+		return "", fmt.Errorf("project has no product %q; specify the intended --product", name)
 	}
-	if bundle == "" {
-		return "", fmt.Errorf("missing bundleName for product %q", product)
+	if bundle == "" || bundle != signedBundle {
+		return "", fmt.Errorf("signed Profile bundleName %q does not match project bundleName %q for product %q", signedBundle, bundle, name)
 	}
-	return bundle, nil
+	return name, nil
 }

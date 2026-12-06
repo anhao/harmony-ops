@@ -18,7 +18,7 @@ func profileFetch() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		bundle, err := project.Bundle(filepath.Dir(s.ProjectDir), product)
+		products, err := project.ReadProducts(filepath.Dir(s.ProjectDir))
 		if err != nil {
 			return err
 		}
@@ -26,7 +26,7 @@ func profileFetch() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		result, err := provisioning.FetchProfile(cmd.Context(), c, app, id, bundle)
+		result, err := provisioning.FetchProfile(cmd.Context(), c, app, id, products, product)
 		if err != nil {
 			return err
 		}
@@ -44,7 +44,7 @@ func profileFetch() *cobra.Command {
 	cmd.Flags().StringVar(&id, "profile-id", "", "exact Profile ID")
 	cmd.MarkFlagRequired("profile-id")
 	cmd.Flags().StringVar(&scope, "scope", "project", "project or global")
-	cmd.Flags().StringVar(&product, "product", "default", "HarmonyOS build product in the current project")
+	cmd.Flags().StringVar(&product, "product", "", "HarmonyOS product (automatic: release for release Profiles, default for debug Profiles)")
 	cmd.Flags().StringVar(&certificate, "certificate", "", "configured certificate to pin for builds (release uses the production default when configured)")
 	return cmd
 }

@@ -20,7 +20,12 @@ func TestProductBundle(t *testing.T) {
 	write("AppScope/app.json5", "{app:{/* project */ bundleName:'com.example.base',},}")
 	check := func(product, want string) {
 		t.Helper()
-		got, err := Bundle(dir, product)
+		products, err := ReadProducts(dir)
+		var got string
+		if err == nil {
+			_, err = products.Match(product, "debug", want)
+			got = products[product]
+		}
 		if got != want || (err != nil) != (want == "") {
 			t.Fatalf("product %q: %q %v", product, got, err)
 		}
@@ -34,4 +39,25 @@ func TestProductBundle(t *testing.T) {
 	check("paid", "")
 	write("build-profile.json5", "{")
 	check("default", "")
+}
+
+func TestAutomaticProduct(t *testing.T) {
+	p := Products{"default": "com.example.test", "release": "com.example.prod", "custom": "com.example.alt"}
+	for _, tc := range []struct{ requested, kind, bundle, want string }{
+		{"", "release", "com.example.prod", "release"},
+		{"", "debug", "com.example.test", "default"},
+		{"", "release", "com.example.test", ""},
+		{"", "debug", "com.example.prod", ""},
+		{"custom", "release", "com.example.alt", "custom"},
+		{"", "unknown", "com.example.test", ""},
+	} {
+		got, err := p.Match(tc.requested, tc.kind, tc.bundle)
+		if got != tc.want || (err != nil) != (tc.want == "") {
+			t.Fatalf("%+v: %s %v", tc, got, err)
+		}
+	}
+	delete(p, "release")
+	if _, err := p.Match("", "release", "com.example.test"); err == nil {
+		t.Fatal("release silently fell back to default")
+	}
 }

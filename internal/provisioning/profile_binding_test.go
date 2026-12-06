@@ -19,6 +19,7 @@ import (
 	"github.com/smallstep/pkcs7"
 
 	"harmony-ops/internal/config"
+	"harmony-ops/internal/project"
 )
 
 type profileFixture struct {
@@ -58,10 +59,10 @@ func TestSignedBundleAndBuildBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := profileFixture{aclFixture(fmt.Sprintf(`{"ret":{"code":0},"provisionList":[{"id":"p","appId":"a","certId":"c","expireTime":%d}]}`, end.UnixMilli())), data}
-	if _, err := FetchProfile(t.Context(), f, "a", "p", "com.example.other"); err == nil {
+	if _, err := FetchProfile(t.Context(), f, "a", "p", project.Products{"default": "com.example.app", "release": "com.example.other"}, ""); err == nil {
 		t.Fatal("accepted mismatched signed bundle")
 	}
-	p, err := FetchProfile(t.Context(), f, "a", "p", "com.example.app")
+	p, err := FetchProfile(t.Context(), f, "a", "p", project.Products{"default": "com.example.app", "release": "com.example.app"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +94,7 @@ func TestSignedBundleAndBuildBinding(t *testing.T) {
 		if err = json.Unmarshal(raw, &binding); err != nil {
 			t.Fatal(err)
 		}
-		if binding.CertID != "c" || binding.Bundle != p.Bundle || binding.SHA256 != p.SHA256 || binding.CertificateSHA256 != p.CertificateSHA256 {
+		if binding.Product != "release" || binding.CertID != "c" || binding.Bundle != p.Bundle || binding.SHA256 != p.SHA256 || binding.CertificateSHA256 != p.CertificateSHA256 {
 			t.Fatal("lost verified identity")
 		}
 		base := filepath.Dir(files.BindingPath)
