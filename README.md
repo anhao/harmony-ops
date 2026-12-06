@@ -68,6 +68,16 @@ harmony-ops cert ensure --csr release.csr --name "团队发布证书" --scope gl
 
 同一全局配置目录、同一 Service Account 的创建操作使用文件锁。提交前持久化请求标记；遇到超时或响应异常，可安全地用原命令再查一次。列表仍为空时保留标记并返回错误，匹配的证书出现在列表后自动恢复。只有在平台确认该申请未签发且不会继续处理后，才可移除错误中指出的单个 `.pending` 文件并重新申请。跨机器或不同 Service Account 在同一开发者账号下操作时应协调创建。
 
+## 给应用构建准备 Profile
+
+在含 `AppScope/app.json5` 的应用工程根目录执行。多产品工程通过 `--product` 指定构建目标，默认选择 `default`。CLI 读取该产品在 `build-profile.json5` 中覆盖的包名，未覆盖时使用 AppScope 的包名。
+
+```sh
+harmony-ops provision profile-fetch --app-id APP_ID --profile-id PROFILE_ID --certificate production.cer
+```
+
+包名、应用 ID、签名、有效期和所选证书通过校验后，命令返回 `bindingPath`。它默认指向 `.harmony-ops/profiles/<PROFILE_ID>.json`，保存应用 ID、包名、Profile ID、类型、到期时间、Profile 与证书指纹。构建工具以清单所在目录为基准解析 `profile` 和 `certpath`，即可获取配套的原始 .p7b 和固定版本的 .cer。更改默认生产证书不影响已保存的文件。若未指定证书，发布 Profile 优先匹配已配置的生产证书；没有适用配置时保存 Profile 自带的证书。已有单独 .p7b 可以重新执行上述命令补齐清单。私钥和密码由构建环境管理。
+
 ## 全局和项目配置
 
 全局配置位于 `~/.harmony-ops/`，项目配置位于执行命令时的 `./.harmony-ops/`。每个目录可以各存一份 `service-account.json` 和 `api-client.json`，多份证书存入 `certificates/`，签名 Profile 存入 `profiles/`。

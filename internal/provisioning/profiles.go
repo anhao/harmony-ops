@@ -1,7 +1,6 @@
 package provisioning
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -17,12 +16,16 @@ import (
 )
 
 type ProfileArtifact struct {
-	ID                string `json:"profileId"`
-	AppID             string `json:"appId"`
-	Bundle            string `json:"bundleName"`
-	CertificateSHA256 string `json:"certificateSHA256"`
-	SHA256            string `json:"sha256"`
-	Data              []byte `json:"-"`
+	ID                  string    `json:"profileId"`
+	AppID               string    `json:"appId"`
+	Bundle              string    `json:"bundleName"`
+	Type                string    `json:"profileType"`
+	CertID              string    `json:"certId,omitempty"`
+	ExpiresAt           time.Time `json:"expiresAt"`
+	CertificateSHA256   string    `json:"certificateSHA256"`
+	SHA256              string    `json:"sha256"`
+	embeddedCertificate []byte
+	Data                []byte `json:"-"`
 }
 
 type ProfileClient interface {
@@ -30,7 +33,7 @@ type ProfileClient interface {
 	Download(context.Context, string, int64) ([]byte, error)
 }
 
-func FetchProfile(ctx context.Context, c ProfileClient, appID, id string, certificate []byte) (ProfileArtifact, error) {
+func FetchProfile(ctx context.Context, c ProfileClient, appID, id, bundle string) (ProfileArtifact, error) {
 	var result ProfileArtifact
 	op, _ := operations.Find("provision", "profiles")
 	raw, err := op.Call(ctx, c, url.Values{"appId": {appID}, "provisionId": {id}}, nil)
@@ -39,8 +42,8 @@ func FetchProfile(ctx context.Context, c ProfileClient, appID, id string, certif
 	}
 	var records struct {
 		ProvisionList []struct {
-			ID, AppID, ProvisionDownloadURL string
-			ExpireTime                      int64
+			ID, AppID, CertID, ProvisionDownloadURL string
+			ExpireTime                              int64
 		}
 	}
 	if json.Unmarshal(raw, &records) != nil || len(records.ProvisionList) != 1 {
@@ -59,6 +62,7 @@ func FetchProfile(ctx context.Context, c ProfileClient, appID, id string, certif
 		return result, errors.New("invalid profile CMS signature")
 	}
 	var doc struct {
+		Type     string `json:"type"`
 		Validity struct {
 			Start int64 `json:"not-before"`
 			End   int64 `json:"not-after"`
@@ -74,6 +78,9 @@ func FetchProfile(ctx context.Context, c ProfileClient, appID, id string, certif
 	if json.Unmarshal(cms.Content, &doc) != nil || doc.Bundle.AppID != appID || doc.Bundle.Name == "" || doc.Validity.Start > now || doc.Validity.End <= now {
 		return result, errors.New("invalid signed profile identity or validity")
 	}
+	if bundle == "" || doc.Bundle.Name != bundle {
+		return result, fmt.Errorf("signed Profile bundleName %q does not match project bundleName %q", doc.Bundle.Name, bundle)
+	}
 	embedded := doc.Bundle.Release
 	if embedded == "" {
 		embedded = doc.Bundle.Debug
@@ -82,16 +89,17 @@ func FetchProfile(ctx context.Context, c ProfileClient, appID, id string, certif
 	if err != nil {
 		return result, err
 	}
-	if len(certificate) > 0 {
-		expected, err := signing.Leaf(certificate)
-		if err != nil {
-			return result, err
-		}
-		if !bytes.Equal(expected.Raw, cert.Raw) {
-			return result, errors.New("profile is bound to a different signing certificate")
-		}
+	if now < cert.NotBefore.Unix() || now >= cert.NotAfter.Unix() {
+		return result, errors.New("Profile signing certificate is outside its validity period")
 	}
-	return ProfileArtifact{ID: id, AppID: appID, Bundle: doc.Bundle.Name, CertificateSHA256: fmt.Sprintf("%x", sha256.Sum256(cert.Raw)), SHA256: fmt.Sprintf("%x", sha256.Sum256(data)), Data: data}, nil
+	expires := min(time.Unix(doc.Validity.End, 0).UnixMilli(), p.ExpireTime, cert.NotAfter.UnixMilli())
+	return ProfileArtifact{
+		ID: id, AppID: appID, Bundle: doc.Bundle.Name, Type: doc.Type,
+		CertID: p.CertID, ExpiresAt: time.UnixMilli(expires).UTC(),
+		CertificateSHA256: fmt.Sprintf("%x", sha256.Sum256(cert.Raw)),
+		SHA256:            fmt.Sprintf("%x", sha256.Sum256(data)),
+		Data:              data, embeddedCertificate: []byte(embedded),
+	}, nil
 }
 
 func CheckProfileRequest(ctx context.Context, c operations.Caller, raw []byte) error {
