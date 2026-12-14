@@ -31,7 +31,7 @@ var groupMeta = map[string]struct {
 	"app":       {short: "App discovery, store copy/media, qualifications, privacy, issues, and takedown", groupID: groupCore},
 	"provision": {short: "Signing Profiles, verified profile-fetch, devices, ACLs, and cert fingerprints", groupID: groupCore},
 	"reports":   {short: "Download/user/atomic-service analytics, quality trends, and APMS symbols", groupID: groupCore},
-	"upload":    {short: "Upload commercial packages or media assets and verify compilation", groupID: groupCore},
+	"upload":    {short: "Upload commercial packages or media assets, manage staged uploads, and verify compilation", groupID: groupCore},
 	"testing":   {short: "Open/closed test versions, test groups, invitations, self-check, and feedback", groupID: groupDomain},
 	"comments":  {short: "App user reviews, ratings, and review replies", groupID: groupDomain},
 	"domain":    {short: "Atomic service server/business domains and verification files", groupID: groupDomain},
@@ -186,6 +186,9 @@ func addOperations(root *cobra.Command) {
 	addWorkflow("app", appList())
 	addWorkflow("provision", profileFetch())
 	addWorkflow("upload", uploadFile())
+	addWorkflow("upload", uploadList())
+	addWorkflow("upload", uploadBind())
+	addWorkflow("upload", uploadPrune())
 	addWorkflow("reports", reportRead())
 }
 

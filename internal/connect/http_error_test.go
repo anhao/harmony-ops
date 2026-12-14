@@ -19,6 +19,8 @@ func TestHTTPDiagnostics(t *testing.T) {
 	}{
 		{400, `{"message":"Parameter is not valid for operation [secret-value-DO-NOT-ECHO]. Parameter is [x-file-sha256]. Processor is [header]. Message is [Parameter is required.].","client_secret":"secret-value-DO-NOT-ECHO"}`, "missing required parameter x-file-sha256"},
 		{403, `{"ret":{"code":40312,"msg":"client token authorization fail for secret-value-DO-NOT-ECHO"}}`, "Huawei code 40312, client token authorization fail"},
+		{400, `{"ret":{"code":204144727,"msg":"file does not exist for secret-value-DO-NOT-ECHO"}}`, "Huawei code 204144727, file does not exist"},
+		{400, `{"ret":{"code":204144647,"msg":"文件已过期 secret-value-DO-NOT-ECHO"}}`, "Huawei code 204144647, file expired"},
 		{401, `{"error":"invalid_client","error_description":"Bearer secret-value-DO-NOT-ECHO"}`, "invalid_client"},
 		{500, "<html>" + private + "</html>", ""},
 		{403, "", ""},

@@ -25,7 +25,7 @@
 | **环境与工程体检** | `doctor` | 一键只读检查工程框架、包名、凭证有效性、默认证书与 Profile 有效期预警、Keystore 与 Skill 状态；`--verify` 做在线连通性探测 | 本地 / 可选在线 |
 | **应用与商店资料** | `app` | 按项目列出团队应用（`list`）、包名查 App ID（`resolve`）、基础资料、多语言文案与更新说明、截图/图标/视频封面、年龄分级、用户协议、隐私政策、资质管理、**审拒问题工单**（`issues`）、预约上架、分阶段发布、撤审、下架 | Service Account / API Client（年龄分级仅 API Client） |
 | **版本状态与提审** | `release` | 查各版本状态（`status`）、**只读提审前检查**（`check`）、校验后安全提交商用审核（`submit`，支持预约与分阶段） | Service Account / API Client |
-| **传包与素材上传** | `upload` | 上传商用 `.app` 包/测试包/商店素材，`upload file --bind-package` 自动分片上传、关联版本并轮询编译结果 | Service Account / API Client |
+| **传包与素材上传** | `upload` | 上传商用 `.app` 包/测试包/商店素材；`upload file` 预传自动暂存记录（`upload list` / `upload prune`）；`upload bind` 与 `upload file --bind-package`（支持 `--reuse-staged` 防重传）复用 `objectId` 关联版本并轮询编译结果 | Service Account / API Client |
 | **发布证书管理** | `cert` | 查询发布证书（`list`）、**防重复创建与公钥复用**（`ensure`）、设置项目/全局默认生产证书（`set-default`） | Service Account / API Client |
 | **Profile 与设备/ACL** | `provision` | 查询/申请/删除 Profile、**验签下载并校验工程包名生成构建清单**（`profile-fetch`）、调试设备管理、受限 ACL 申请与跟踪、证书指纹管理 | Service Account / API Client |
 | **报表与运行质量** | `reports` | **下载/用户/安装失败/元服务分发报表**（`read`，UTC 自动分窗、支持 `--compare` 同比与 CSV/Excel 导出）；崩溃/冻屏/内存泄漏趋势；**APMS 符号表上传与断点续通知**（`upload-symbols` / `resume-symbols`） | 分发报表：SA / API Client；质量与符号表：API Client |
@@ -157,8 +157,19 @@ harmony-ops provision profile-fetch --profile-id PROFILE_ID --certificate produc
 ### 传包编译、提审检查与正式提交
 
 ```sh
-# 上传已签名的商用 .app，关联版本并轮询编译结果
+# 常规方式：上传已签名的商用 .app，关联版本并轮询编译结果（自动复用近期同 sha256 暂存包，防重复上传）
 harmony-ops upload file --file ./release.app --bind-package
+
+# 上一版本仍在审核中：先预上传到 OBS（自动写入 .harmony-ops/staged-uploads.json 并解析 pack.info）
+harmony-ops upload file --file ./release.app
+harmony-ops upload list
+
+# 上一版本过审后：优先复用已预上传的 objectId 绑定并等待编译（无需重传）
+harmony-ops upload bind --version 1.0.2
+# 若 objectId 已过期，可显式开启回退重传并绑定：
+harmony-ops upload bind --latest --fallback-reupload
+# 清理已绑定或过期暂存记录（加 --clear 清空全部）
+harmony-ops upload prune
 
 # 只读检查是否满足提审条件
 harmony-ops release check --version-id VERSION_ID --package-id PACKAGE_ID

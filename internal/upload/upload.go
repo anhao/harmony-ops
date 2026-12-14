@@ -30,9 +30,9 @@ type Ticket struct {
 type Result struct {
 	ObjectID   string    `json:"objectId"`
 	FileName   string    `json:"fileName"`
-	Size       int64     `json:"size"`
-	SHA256     string    `json:"sha256"`
-	UploadedAt time.Time `json:"uploadedAt"`
+	Size       int64     `json:"size,omitempty"`
+	SHA256     string    `json:"sha256,omitempty"`
+	UploadedAt time.Time `json:"uploadedAt,omitzero"`
 }
 type Options struct {
 	AppID, File, Mainland string
@@ -233,13 +233,34 @@ type BoundPackage struct {
 	CompileState int    `json:"compileState"`
 }
 
+// BindOptions configures package association and compilation polling.
+type BindOptions struct {
+	ReleaseType  string
+	ReleasePhase string
+	Interval     time.Duration
+}
+
 func (s Sender) BindAndWait(ctx context.Context, appID string, file Result, interval time.Duration) (BoundPackage, error) {
+	return s.BindAndWaitWithOptions(ctx, appID, file, BindOptions{Interval: interval})
+}
+
+func (s Sender) BindAndWaitWithOptions(ctx context.Context, appID string, file Result, opts BindOptions) (BoundPackage, error) {
 	var result BoundPackage
+	if file.ObjectID == "" || file.FileName == "" {
+		return result, errors.New("binding requires non-empty objectId and fileName")
+	}
 	body, _ := json.Marshal(map[string]string{"fileName": file.FileName, "objectId": file.ObjectID})
 	bind, _ := operations.Find("app", "package-bind")
-	raw, err := bind.Call(ctx, s.API, url.Values{"appId": {appID}}, body)
+	bindQuery := url.Values{"appId": {appID}}
+	if opts.ReleaseType != "" {
+		bindQuery.Set("releaseType", opts.ReleaseType)
+	}
+	if opts.ReleasePhase != "" {
+		bindQuery.Set("releasePhase", opts.ReleasePhase)
+	}
+	raw, err := bind.Call(ctx, s.API, bindQuery, body)
 	if err != nil {
-		return result, err
+		return result, classifyBindError(file.ObjectID, file.FileName, raw, err)
 	}
 	if json.Unmarshal(raw, &result) != nil || result.PackageID == "" {
 		return result, errors.New("package association missing package ID")
@@ -281,7 +302,7 @@ func (s Sender) BindAndWait(ctx context.Context, appID string, file Result, inte
 		select {
 		case <-ctx.Done():
 			return result, fmt.Errorf("package %s: %w", result.PackageID, ctx.Err())
-		case <-time.After(interval):
+		case <-time.After(opts.Interval):
 		}
 	}
 }

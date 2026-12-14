@@ -85,9 +85,49 @@ func responseError(res *http.Response, method, path string) error {
 				break
 			}
 		}
-		for _, reason := range []string{"client token authorization fail", "permission denied", "access denied", "token expired", "invalid signature", "invalid client", "insufficient permission", "invalid parameter", "too many requests"} {
+		for _, reason := range []string{
+			"client token authorization fail",
+			"permission denied",
+			"access denied",
+			"token expired",
+			"invalid signature",
+			"invalid client",
+			"insufficient permission",
+			"invalid parameter",
+			"too many requests",
+			"file does not exist",
+			"file not exist",
+			"file not found",
+			"file has expired",
+			"file expired",
+			"object does not exist",
+			"object not exist",
+			"object not found",
+			"object has expired",
+			"object expired",
+			"invalid objectid",
+			"objectid is invalid",
+			"objectid expired",
+			"objectid not found",
+			"objectid does not exist",
+			"objectid not exist",
+		} {
 			if strings.Contains(lower, reason) {
 				hints = append(hints, reason)
+				break
+			}
+		}
+		for _, pair := range []struct{ zh, en string }{
+			{"文件不存在", "file does not exist"},
+			{"文件已过期", "file expired"},
+			{"对象不存在", "object does not exist"},
+			{"对象已过期", "object expired"},
+			{"无效的objectid", "invalid objectid"},
+			{"objectid不存在", "objectid not found"},
+			{"objectid已过期", "objectid expired"},
+		} {
+			if strings.Contains(lower, pair.zh) {
+				hints = append(hints, pair.en)
 				break
 			}
 		}

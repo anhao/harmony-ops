@@ -13,6 +13,11 @@
 ## 安装包、描述与封面
 
 - 上传商用安装包用 `harmony-ops upload file --app-id APP_ID --file release.app --bind-package`。使用已签名的发布包。命令会关联软件包并检查编译结果；提审是独立操作。
+- **上一版本审核中预传 + 过审后复用绑定**：华为 Publish API v3 无服务端“未绑定包列表”，可先执行 `harmony-ops upload file --file release.app`（不加 `--bind-package`）把 `.app`/`.hap` 预传到 OBS，CLI 会自动把 `objectId`、`sha256`、`uploadedAt` 及 `pack.info` 中的版本信息记入 `.harmony-ops/staged-uploads.json`（`0600` 私有文件）。待上一版过审后：
+  - 先运行 `harmony-ops upload list` 查看当前项目待绑定包、版本与已上传时长；
+  - 优先用 `harmony-ops upload bind` 复用 `objectId` 完成绑定与编译轮询（支持唯一匹配自动选中、`--version`、`--sha256`、`--latest` 或显式 `--object-id` + `--file-name`；存在多条候选时会列出候选并报错，不猜测）；
+  - 也可继续执行 `harmony-ops upload file --file release.app --bind-package`（默认开启 `--reuse-staged`，命中同 `appId` + `sha256` 的近期暂存记录会先直接绑定，仅当华为返回对象已过期/不存在时才自动回退重传；需强制重传可传 `--reuse-staged=false`）；
+  - 若 `upload bind` 提示 `objectId` 已过期/不存在，仅在用户确认后通过 `--fallback-reupload`（校验原路径 `sha256` 一致）或 `--fallback-file <路径>` 回退重传并绑定；不再需要时用 `harmony-ops upload prune`（默认清理已绑定项，`--clear` 清空全部）维护暂存列表。
 - 更新已有语言的商店描述用 `harmony-ops app language-update --app-id APP_ID --body @language.json`。正文中 `lang` 指定语言（如 `zh-CN`），`appDesc` 是详细描述，`briefInfo` 是一句话简介，`newFeatures` 是版本更新说明。升级版本时填写 `newFeatures`。
 - 上传图片用 `harmony-ops upload file --app-id APP_ID --file 图片路径`，从回执取 `file.objectId`。用 `app file-update` 按目标语言和设备关联素材。用户说“封面”时先看用途：商店首图按截图顺序放在 `screenShotList`，应用图标用 `appIconList`，推荐图用 `rcmdPicList`。更换首图时保留其他要展示的截图及其顺序。
 - 视频封面在华为称“海报”。介绍视频使用 `introVideoList`，推荐视频使用 `rcmdVideoList`，在相应 `fileInfoList` 的 `objectIdList` 中按“视频、对应海报”的顺序成对传入。仅替换海报时先确认对应的视频对象。实际用途不明确时，先确认用户要改哪个展示位置。[更新应用文件信息](https://developer.huawei.com/consumer/cn/doc/app/agc-help-publish-api-app-file-info-update-0000002236041430/) · [文件顺序与设备字段](https://developer.huawei.com/consumer/cn/doc/app/agc-help-publish-api-data-fileinfo-0000002236041466/)
