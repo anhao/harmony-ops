@@ -60,10 +60,10 @@
 ```text
 请帮我安装 harmony-ops（华为 AppGallery Connect 鸿蒙应用上架运营 CLI 与 AI Skill）：
 1. 根据当前操作系统执行官方一键安装脚本（优先国内 AtomGit 节点，不可用时改用 GitHub 主站）：
-   - macOS / Linux：curl -fsSL https://atomgit.com/qq_15502821/harmony-ops/raw/main/install.sh | sh
+   - macOS / Linux：curl -fsSL https://raw.atomgit.com/qq_15502821/harmony-ops/raw/main/install.sh | sh
      （备用：curl -fsSL https://raw.githubusercontent.com/anhao/harmony-ops/main/install.sh | sh）
-   - Windows PowerShell：irm https://atomgit.com/qq_15502821/harmony-ops/raw/main/install.ps1 | iex
-     （备用：irm https://raw.githubusercontent.com/anhao/harmony-ops/main/install.ps1 | iex）
+   - Windows PowerShell：irm https://raw.githubusercontent.com/anhao/harmony-ops/main/install.ps1 | iex
+     （AtomGit 节点暂不支持 .ps1 直链预览，详见 #1）
 2. 检查安装目录是否已在 PATH 中，然后执行 `harmony-ops --version` 和 `harmony-ops skill status` 确认 CLI 与 Skill 均已就绪。
 3. 在当前目录运行一次只读的 `harmony-ops doctor`，告诉我当前工程的识别结果、还缺哪些华为凭证，以及下一步操作建议。
 ```
@@ -76,7 +76,7 @@
 
 ```sh
 # 国内优先（AtomGit）
-curl -fsSL https://atomgit.com/qq_15502821/harmony-ops/raw/main/install.sh | sh
+curl -fsSL https://raw.atomgit.com/qq_15502821/harmony-ops/raw/main/install.sh | sh
 
 # GitHub
 curl -fsSL https://raw.githubusercontent.com/anhao/harmony-ops/main/install.sh | sh
@@ -92,10 +92,7 @@ harmony-ops skill install
 **Windows（PowerShell）**
 
 ```powershell
-# 国内优先（AtomGit）
-irm https://atomgit.com/qq_15502821/harmony-ops/raw/main/install.ps1 | iex
-
-# GitHub
+# GitHub（AtomGit 预览服务暂不支持 .ps1 直链，见 #1）
 irm https://raw.githubusercontent.com/anhao/harmony-ops/main/install.ps1 | iex
 ```
 
