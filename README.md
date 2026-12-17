@@ -103,7 +103,7 @@ Windows 脚本会自动安装到 `%LOCALAPPDATA%\harmony-ops\bin`、写入用户
 
 ### 2. 导入华为开发者凭证
 
-在 HarmonyOS 开发者中心进入 **开发者管理 → 凭证 → 开发者级凭证**（无需选择项目），按业务下载「服务账号凭证」（`…private.json`）或「API 客户端凭证」（`agc-apiclient-….json`），然后导入本机私有目录（或直接把本地文件路径告诉 AI）：
+登录 [HarmonyOS 开发者中心](https://developer.huawei.com/consumer/cn/) 后，在控制台进入 **开发者管理 → 凭证 → 开发者级凭证**（无需选择项目），按业务下载「服务账号凭证」（`…private.json`）或「API 客户端凭证」（`agc-apiclient-….json`），然后导入本机私有目录（或直接把本地文件路径告诉 AI）：
 
 ```sh
 # 全局共享（写入 ~/.harmony-ops/）或项目独立（默认写入 ./.harmony-ops/）

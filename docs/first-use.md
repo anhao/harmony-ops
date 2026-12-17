@@ -13,7 +13,7 @@
 
 ## 在华为控制台创建
 
-登录 HarmonyOS 开发者中心，进入 **开发者管理 → 凭证 → 开发者级凭证**。左侧的「凭证」在「ID、证书和Profile」分组下。创建开发者级凭证无需选择项目；同一页上方是「服务账号凭证」，下方是「API客户端凭证」。[打开开发者中心](https://developer.huawei.com/consumer/cn/console) · [华为凭证管理指南](https://developer.huawei.com/consumer/cn/doc/app/hdc-credential-0000002723016406/)
+登录 [HarmonyOS 开发者中心](https://developer.huawei.com/consumer/cn/) 后，在[控制台](https://developer.huawei.com/consumer/cn/console)进入 **开发者管理 → 凭证 → 开发者级凭证**。左侧的「凭证」在「ID、证书和Profile」分组下。创建开发者级凭证无需选择项目；同一页上方是「服务账号凭证」，下方是「API客户端凭证」。[华为凭证管理指南](https://developer.huawei.com/consumer/cn/doc/app/hdc-credential-0000002723016406/)
 
 **要 Service Account 时**
 
