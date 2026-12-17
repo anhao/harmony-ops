@@ -178,12 +178,14 @@ jobs:
             echo "ATOMGIT_TOKEN not set; skipping AtomGit sync."
             exit 0
           fi
+          ATOMGIT_URL="https://oauth2:${ATOMGIT_TOKEN}@atomgit.com/qq_15502821/harmony-ops.git"
           if [ "${SYNC_ONLY}" = "true" ]; then
-            git push "https://oauth2:${ATOMGIT_TOKEN}@atomgit.com/qq_15502821/harmony-ops.git" \
-              "refs/heads/main:refs/heads/main" \
-              "refs/tags/${TAG}:refs/tags/${TAG}"
+            git push "${ATOMGIT_URL}" "refs/heads/main:refs/heads/main"
+            if ! git ls-remote --exit-code --tags "${ATOMGIT_URL}" "refs/tags/${TAG}" >/dev/null 2>&1; then
+              git push "${ATOMGIT_URL}" "refs/tags/${TAG}:refs/tags/${TAG}"
+            fi
           else
-            git push "https://oauth2:${ATOMGIT_TOKEN}@atomgit.com/qq_15502821/harmony-ops.git" \
+            git push "${ATOMGIT_URL}" \
               "HEAD:refs/heads/main" \
               "HEAD:refs/tags/${TAG}"
           fi
