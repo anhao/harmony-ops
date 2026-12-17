@@ -6,8 +6,8 @@ description: 华为应用市场（AppGallery/AGC）鸿蒙应用与元服务的�
 在目标应用的工程目录执行 `harmony-ops`。从用户的请求确定应用、动作和范围。首次进入工程或环境不明时，先跑只读的 `harmony-ops doctor` 一次摸清工程框架（支持原生 ArkTS、Flutter `ohos/`、React Native `harmony/`、uni-app `manifest.json`/`harmony-configs/`，自定义子目录可用 `config set harmony-dir <subdir>`）、包名、默认 `app-id`、凭证及证书/Profile 有效期；拿到应用 ID 后可用 `harmony-ops config set app-id <ID>` 绑定当前工程，后续命令可免传 `--app-id`。能从工程、现有配置或只读查询取得的包名、App ID、版本和包 ID，自行取得；多个目标都符合时，再请用户选择。标识符保留原始字符串精度。
 
 若本机未安装 `harmony-ops`，不要改用其他途径直接调 AGC 接口，先引导用户安装 CLI：
-- macOS / Linux：`curl -fsSL https://atomgit.com/qq_15502821/harmony-ops/raw/main/install.sh | sh`（或 `brew install anhao/tap/harmony-ops && harmony-ops skill install`）
-- Windows PowerShell：`irm https://atomgit.com/qq_15502821/harmony-ops/raw/main/install.ps1 | iex`
+- macOS / Linux：`curl -fsSL https://raw.atomgit.com/qq_15502821/harmony-ops/raw/main/install.sh | sh`（或 `brew install anhao/tap/harmony-ops && harmony-ops skill install`）
+- Windows PowerShell：`irm https://raw.githubusercontent.com/anhao/harmony-ops/main/install.ps1 | iex`（AtomGit 预览服务暂不支持 .ps1 直链）
 - 升级 CLI 与 Skill：先 `harmony-ops upgrade --check`，再 `harmony-ops upgrade`（默认 `auto` 优先 AtomGit 并自动回退 GitHub，升级后自动同步已注册的 Skill；Homebrew 安装的执行 `brew upgrade harmony-ops && harmony-ops skill sync`）。
 
 ## 能力路由（优先用高层工作流，参数以 `<cmd> --help` 为准）
