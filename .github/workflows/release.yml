@@ -10,6 +10,11 @@ on:
         description: 'Stable SemVer version (e.g. v0.1.0 or 0.1.0)'
         required: true
         type: string
+      sync_atomgit_only:
+        description: 'Only backfill/sync an existing GitHub Release to AtomGit'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -45,15 +50,18 @@ jobs:
           fetch-depth: 0
 
       - uses: actions/setup-go@v5
+        if: ${{ inputs.sync_atomgit_only != true }}
         with:
           go-version-file: go.mod
 
       - name: Run golangci-lint
+        if: ${{ inputs.sync_atomgit_only != true }}
         uses: golangci/golangci-lint-action@v7
         with:
           version: latest
 
       - name: Run quality gate
+        if: ${{ inputs.sync_atomgit_only != true }}
         run: |
           sh -n install.sh
           python3 -m py_compile scripts/package.py scripts/sync_atomgit_release.py
@@ -61,6 +69,7 @@ jobs:
           go test -race ./...
 
       - name: Build 6-platform archives, SHA256SUMS, and Homebrew Formula
+        if: ${{ inputs.sync_atomgit_only != true }}
         env:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
@@ -69,6 +78,7 @@ jobs:
           ls -la "dist/${TAG}"
 
       - name: Create GitHub Release
+        if: ${{ inputs.sync_atomgit_only != true }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.version.outputs.tag }}
@@ -88,6 +98,7 @@ jobs:
             --latest
 
       - name: Sync Homebrew Formula to anhao/homebrew-tap (optional)
+        if: ${{ inputs.sync_atomgit_only != true }}
         env:
           HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
@@ -123,16 +134,57 @@ jobs:
           git commit -m "harmony-ops ${TAG}"
           git push origin HEAD
 
+      - name: Download existing GitHub Release artifacts for AtomGit sync
+        if: ${{ inputs.sync_atomgit_only == true }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          mkdir -p "dist/${TAG}"
+          gh release download "${TAG}" --dir "dist/${TAG}" --clobber
+          (cd "dist/${TAG}" && sha256sum -c SHA256SUMS)
+          ls -la "dist/${TAG}"
+
+      - name: Configure AtomGit /etc/hosts proxy resolution
+        env:
+          ATOMGIT_TOKEN: ${{ secrets.ATOMGIT_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${ATOMGIT_TOKEN}" ]; then
+            echo "ATOMGIT_TOKEN not set; skipping AtomGit /etc/hosts configuration."
+            exit 0
+          fi
+          if curl -fsS --max-time 10 --resolve "api.atomgit.com:443:159.138.147.37" "https://api.atomgit.com/" >/dev/null; then
+            echo "159.138.147.37 api.atomgit.com" | sudo tee -a /etc/hosts
+            echo "159.138.147.37 file.atomgit.com" | sudo tee -a /etc/hosts
+            echo "159.138.147.37 file.gitcode.com" | sudo tee -a /etc/hosts
+            echo "159.138.147.37 atomgit.com" | sudo tee -a /etc/hosts
+            getent hosts api.atomgit.com
+            getent hosts file.atomgit.com
+            getent hosts file.gitcode.com
+            getent hosts atomgit.com
+          else
+            echo "AtomGit proxy IP 159.138.147.37 probe failed; falling back to default DNS." >&2
+          fi
+
       - name: Sync Release and artifacts to AtomGit (optional)
         env:
           ATOMGIT_TOKEN: ${{ secrets.ATOMGIT_TOKEN }}
           TAG: ${{ steps.version.outputs.tag }}
+          SYNC_ONLY: ${{ inputs.sync_atomgit_only == true }}
         run: |
           if [ -z "${ATOMGIT_TOKEN}" ]; then
             echo "ATOMGIT_TOKEN not set; skipping AtomGit sync."
             exit 0
           fi
-          git push "https://oauth2:${ATOMGIT_TOKEN}@atomgit.com/qq_15502821/harmony-ops.git" \
-            "HEAD:refs/heads/main" \
-            "HEAD:refs/tags/${TAG}"
+          if [ "${SYNC_ONLY}" = "true" ]; then
+            git push "https://oauth2:${ATOMGIT_TOKEN}@atomgit.com/qq_15502821/harmony-ops.git" \
+              "refs/heads/main:refs/heads/main" \
+              "refs/tags/${TAG}:refs/tags/${TAG}"
+          else
+            git push "https://oauth2:${ATOMGIT_TOKEN}@atomgit.com/qq_15502821/harmony-ops.git" \
+              "HEAD:refs/heads/main" \
+              "HEAD:refs/tags/${TAG}"
+          fi
           python3 scripts/sync_atomgit_release.py "${TAG}" "dist/${TAG}"

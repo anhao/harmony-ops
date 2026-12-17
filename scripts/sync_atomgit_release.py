@@ -11,11 +11,14 @@ import json
 import os
 from pathlib import Path
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
 API_BASE = "https://api.atomgit.com/api/v5"
+MAX_UPLOAD_ATTEMPTS = 4
+UPLOAD_TIMEOUT_SECONDS = 120
 
 
 def api_request(method: str, url: str, token: str, payload: dict | None = None) -> tuple[int, bytes]:
@@ -36,12 +39,20 @@ def api_request(method: str, url: str, token: str, payload: dict | None = None) 
         return exc.code, exc.read()
 
 
-def ensure_release(repo: str, tag: str, target_commitish: str, body: str, token: str) -> None:
+def ensure_release(repo: str, tag: str, target_commitish: str, body: str, token: str) -> set[str]:
     check_url = f"{API_BASE}/repos/{repo}/releases/tags/{urllib.parse.quote(tag, safe='')}"
-    status, _ = api_request("GET", check_url, token)
+    status, resp_body = api_request("GET", check_url, token)
     if status == 200:
-        print(f"AtomGit release {tag} already exists")
-        return
+        existing: set[str] = set()
+        try:
+            meta = json.loads(resp_body.decode("utf-8"))
+            for item in meta.get("assets") or []:
+                if isinstance(item, dict) and item.get("name"):
+                    existing.add(str(item["name"]))
+        except (ValueError, UnicodeDecodeError):
+            pass
+        print(f"AtomGit release {tag} already exists ({len(existing)} existing assets)", flush=True)
+        return existing
     if status not in (400, 404):
         raise RuntimeError(f"AtomGit release lookup failed: HTTP {status}")
 
@@ -56,10 +67,11 @@ def ensure_release(repo: str, tag: str, target_commitish: str, body: str, token:
     status, resp_body = api_request("POST", create_url, token, payload)
     if status not in (200, 201):
         raise RuntimeError(f"AtomGit create release failed: HTTP {status} {resp_body.decode('utf-8', 'replace')}")
-    print(f"Created AtomGit release {tag}")
+    print(f"Created AtomGit release {tag}", flush=True)
+    return set()
 
 
-def upload_asset(repo: str, tag: str, file_path: Path, token: str) -> None:
+def upload_asset_once(repo: str, tag: str, file_path: Path, token: str) -> None:
     q_tag = urllib.parse.quote(tag, safe="")
     q_name = urllib.parse.quote(file_path.name, safe="")
     url_endpoint = f"{API_BASE}/repos/{repo}/releases/{q_tag}/upload_url?file_name={q_name}"
@@ -84,13 +96,34 @@ def upload_asset(repo: str, tag: str, file_path: Path, token: str) -> None:
     data = file_path.read_bytes()
     req = urllib.request.Request(upload_url, data=data, headers=headers, method="PUT")
     try:
-        with urllib.request.urlopen(req, timeout=300) as resp:
+        with urllib.request.urlopen(req, timeout=UPLOAD_TIMEOUT_SECONDS) as resp:
             if resp.status not in (200, 201, 204):
                 raise RuntimeError(f"PUT {file_path.name} returned HTTP {resp.status}")
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", "replace")
         raise RuntimeError(f"PUT {file_path.name} failed: HTTP {exc.code} {detail}") from exc
-    print(f"Uploaded {file_path.name} ({len(data)} bytes) to AtomGit {tag}")
+    print(f"Uploaded {file_path.name} ({len(data)} bytes) to AtomGit {tag}", flush=True)
+
+
+def upload_asset(repo: str, tag: str, file_path: Path, token: str) -> None:
+    last_err: Exception | None = None
+    for attempt in range(1, MAX_UPLOAD_ATTEMPTS + 1):
+        try:
+            upload_asset_once(repo, tag, file_path, token)
+            return
+        except Exception as exc:
+            last_err = exc
+            if attempt >= MAX_UPLOAD_ATTEMPTS:
+                break
+            delay = min(5 * (2 ** (attempt - 1)), 30)
+            print(
+                f"Upload {file_path.name} attempt {attempt}/{MAX_UPLOAD_ATTEMPTS} failed: {exc}; retrying in {delay}s...",
+                file=sys.stderr,
+                flush=True,
+            )
+            time.sleep(delay)
+    assert last_err is not None
+    raise last_err
 
 
 def main() -> int:
@@ -117,8 +150,11 @@ def main() -> int:
         print(f"Missing release artifacts in {dist_dir}", file=sys.stderr)
         return 1
 
-    ensure_release(args.repo, args.tag, args.target, args.body, token)
+    existing = ensure_release(args.repo, args.tag, args.target, args.body, token)
     for asset in assets:
+        if asset.name in existing:
+            print(f"Skipping {asset.name} (already uploaded to AtomGit {args.tag})", flush=True)
+            continue
         upload_asset(args.repo, args.tag, asset, token)
     return 0
 
