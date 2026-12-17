@@ -7,7 +7,7 @@ description: 华为应用市场（AppGallery/AGC）鸿蒙应用与元服务的�
 
 若本机未安装 `harmony-ops`，不要改用其他途径直接调 AGC 接口，先引导用户安装 CLI：
 - macOS / Linux：`curl -fsSL https://raw.atomgit.com/qq_15502821/harmony-ops/raw/main/install.sh | sh`（或 `brew install anhao/tap/harmony-ops && harmony-ops skill install`）
-- Windows PowerShell：`irm https://raw.githubusercontent.com/anhao/harmony-ops/main/install.ps1 | iex`（AtomGit 预览服务暂不支持 .ps1 直链）
+- Windows PowerShell：`irm https://raw.atomgit.com/qq_15502821/harmony-ops/raw/main/install.ps1 | iex`（备用：`irm https://raw.githubusercontent.com/anhao/harmony-ops/main/install.ps1 | iex`）
 - 升级 CLI 与 Skill：先 `harmony-ops upgrade --check`，再 `harmony-ops upgrade`（默认 `auto` 优先 AtomGit 并自动回退 GitHub，升级后自动同步已注册的 Skill；Homebrew 安装的执行 `brew upgrade harmony-ops && harmony-ops skill sync`）。
 
 ## 能力路由（优先用高层工作流，参数以 `<cmd> --help` 为准）
