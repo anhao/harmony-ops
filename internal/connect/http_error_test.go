@@ -21,6 +21,8 @@ func TestHTTPDiagnostics(t *testing.T) {
 		{403, `{"ret":{"code":40312,"msg":"client token authorization fail for secret-value-DO-NOT-ECHO"}}`, "Huawei code 40312, client token authorization fail"},
 		{400, `{"ret":{"code":204144727,"msg":"file does not exist for secret-value-DO-NOT-ECHO"}}`, "Huawei code 204144727, file does not exist"},
 		{400, `{"ret":{"code":204144647,"msg":"文件已过期 secret-value-DO-NOT-ECHO"}}`, "Huawei code 204144647, file expired"},
+		{400, `{"code":20770003,"msg":"lang must be one of [zh,en,bo,ug]."}`, "Huawei code 20770003, lang must be one of [zh,en,bo,ug]"},
+		{400, `{"rtnCode":50010034,"rtnDesc":"span too large secret-value-DO-NOT-ECHO"}`, "Huawei code 50010034, query time span exceeds 90-day limit"},
 		{401, `{"error":"invalid_client","error_description":"Bearer secret-value-DO-NOT-ECHO"}`, "invalid_client"},
 		{500, "<html>" + private + "</html>", ""},
 		{403, "", ""},

@@ -123,38 +123,65 @@ func (op Operation) Call(ctx context.Context, client Caller, params url.Values, 
 func (op Operation) validate(raw []byte) error {
 	var obj map[string]json.RawMessage
 	if json.Unmarshal(raw, &obj) != nil || obj == nil {
-		return errors.New("expected JSON object from Connect API")
+		return fmt.Errorf("expected JSON object from Connect API (raw: %s)", safeRawSnippet(raw))
 	}
-	// Some operations use a different success shape but still return ret on failure.
+	// Some operations use a different success shape but still return ret/error/code on failure.
 	for _, outer := range []string{"ret", "error"} {
-		if value, ok := obj[outer]; ok {
-			var result map[string]json.RawMessage
-			if json.Unmarshal(value, &result) != nil {
-				return fmt.Errorf("invalid %s envelope", outer)
-			}
+		value, ok := obj[outer]
+		if !ok {
+			continue
+		}
+		var result map[string]json.RawMessage
+		if json.Unmarshal(value, &result) == nil && result != nil {
 			key := "code"
+			msgKeys := []string{"msg", "message", "desc", "rtnDesc"}
 			if outer == "error" {
-				key = "errorCode"
+				if _, hasErrCode := result["errorCode"]; hasErrCode {
+					key = "errorCode"
+				}
+				msgKeys = []string{"errorMsg", "message", "msg", "desc"}
 			}
-			if err := checkZero(result[key], outer+"."+key); err != nil {
+			if err := checkCode(result[key], outer+"."+key, firstMessage(result, msgKeys...)); err != nil {
 				return err
 			}
+			continue
 		}
+		var strErr string
+		if outer == "error" && json.Unmarshal(value, &strErr) == nil && strings.TrimSpace(strErr) != "" {
+			desc := firstMessage(obj, "error_description", "msg", "message", "rtnDesc")
+			return formatAPIError("error", strErr, desc)
+		}
+		return fmt.Errorf("invalid %s envelope (raw: %s)", outer, safeRawSnippet(raw))
 	}
-	for _, k := range []string{"rtnCode", "businessCode"} {
-		if v, ok := obj[k]; ok {
-			if err := checkZero(v, k); err != nil {
+	for _, item := range []struct {
+		key     string
+		msgKeys []string
+	}{
+		{"rtnCode", []string{"rtnDesc", "rtnMsg", "msg", "message", "desc"}},
+		{"businessCode", []string{"businessMsg", "msg", "message", "rtnDesc", "desc"}},
+	} {
+		if v, ok := obj[item.key]; ok {
+			if err := checkCode(v, item.key, firstMessage(obj, item.msgKeys...)); err != nil {
 				return err
 			}
 		}
 	}
 	k := strings.TrimPrefix(op.Result, "field:")
-	if _, ok := obj[k]; !ok {
-		return fmt.Errorf("response missing %s", k)
+	_, hasExpected := obj[k]
+	if v, ok := obj["code"]; ok {
+		rawCode := unquoteScalar(v)
+		if isNumericScalar(rawCode) || !hasExpected {
+			if err := checkCode(v, "code", firstMessage(obj, "msg", "message", "rtnDesc", "desc", "error_description")); err != nil {
+				return err
+			}
+		}
+	}
+	if !hasExpected {
+		return fmt.Errorf("response missing %s (raw: %s)", k, safeRawSnippet(raw))
 	}
 	if op.Group == "products" {
 		if v, ok := obj["failedNumber"]; ok {
-			if err := checkZero(v, "failedNumber"); err != nil {
+			if err := checkCode(v, "failedNumber", firstMessage(obj, "msg", "message")); err != nil {
 				return err
 			}
 		}
@@ -165,18 +192,142 @@ func (op Operation) validate(raw []byte) error {
 		switch strings.ToLower(reason) {
 		case "ok", "success":
 		default:
-			return fmt.Errorf("quality API reason %q", reason)
+			return fmt.Errorf("quality API reason %q (raw: %s)", reason, safeRawSnippet(raw))
 		}
 	}
 	return nil
 }
 
-func checkZero(v json.RawMessage, key string) error {
-	if string(v) != "0" && string(v) != `"0"` {
-		if len(v) == 0 {
+var numericScalarRe = regexp.MustCompile(`^-?[0-9]{1,18}$`)
+
+func isNumericScalar(s string) bool {
+	return numericScalarRe.MatchString(s)
+}
+
+func unquoteScalar(v json.RawMessage) string {
+	v = bytes.TrimSpace(v)
+	if len(v) == 0 {
+		return ""
+	}
+	var s string
+	if json.Unmarshal(v, &s) == nil {
+		return strings.TrimSpace(s)
+	}
+	return strings.TrimSpace(string(v))
+}
+
+func firstMessage(obj map[string]json.RawMessage, keys ...string) string {
+	for _, k := range keys {
+		raw, ok := obj[k]
+		if !ok {
+			continue
+		}
+		var s string
+		if json.Unmarshal(raw, &s) == nil {
+			s = cleanDiagnosticText(s, 300)
+			if s != "" {
+				return s
+			}
+		}
+	}
+	return ""
+}
+
+func checkCode(v json.RawMessage, key, msg string) error {
+	trimmed := bytes.TrimSpace(v)
+	if string(trimmed) != "0" && string(trimmed) != `"0"` {
+		if len(trimmed) == 0 {
 			return fmt.Errorf("missing %s", key)
 		}
-		return fmt.Errorf("Connect API %s=%s", key, v)
+		return formatAPIError(key, string(trimmed), msg)
 	}
 	return nil
+}
+
+func formatAPIError(key, code, msg string) error {
+	cleanCode := strings.Trim(strings.TrimSpace(code), `"`)
+	hint := knownCodeHint(cleanCode)
+	var b strings.Builder
+	fmt.Fprintf(&b, "Connect API %s=%s", key, strings.TrimSpace(code))
+	if msg != "" {
+		fmt.Fprintf(&b, ": %s", msg)
+	}
+	if hint != "" {
+		fmt.Fprintf(&b, " (%s)", hint)
+	}
+	return errors.New(b.String())
+}
+
+func knownCodeHint(code string) string {
+	switch code {
+	case "50010034":
+		return "query time span exceeds Huawei API limit (max 90 days per request); narrow beginTime/endTime or use --days/--from/--to to split automatically"
+	default:
+		return ""
+	}
+}
+
+func cleanDiagnosticText(s string, maxRunes int) string {
+	s = strings.Join(strings.Fields(strings.TrimSpace(s)), " ")
+	if s == "" {
+		return ""
+	}
+	runes := []rune(s)
+	if len(runes) > maxRunes {
+		return string(runes[:maxRunes]) + "..."
+	}
+	return s
+}
+
+func safeRawSnippet(raw []byte) string {
+	const maxRunes = 512
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return "<empty>"
+	}
+	d := json.NewDecoder(bytes.NewReader(trimmed))
+	d.UseNumber()
+	var parsed any
+	if err := d.Decode(&parsed); err == nil {
+		if scrubbed, err := json.Marshal(scrubSnippetValue(parsed)); err == nil {
+			return cleanDiagnosticText(string(scrubbed), maxRunes)
+		}
+	}
+	return cleanDiagnosticText(string(trimmed), maxRunes)
+}
+
+func scrubSnippetValue(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, val := range x {
+			lower := strings.ToLower(k)
+			if strings.Contains(lower, "password") || strings.Contains(lower, "secret") || lower == "authorization" || lower == "private_key" || lower == "oauth2token" || lower == "access_token" {
+				out[k] = "[redacted]"
+				continue
+			}
+			out[k] = scrubSnippetValue(val)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i := range x {
+			out[i] = scrubSnippetValue(x[i])
+		}
+		return out
+	case string:
+		if u, err := url.Parse(x); err == nil && u.Host != "" && u.RawQuery != "" {
+			for k := range u.Query() {
+				lower := strings.ToLower(k)
+				if strings.Contains(lower, "signature") || lower == "token" || lower == "x-amz-credential" || lower == "hw-cc-sign" {
+					u.RawQuery = ""
+					u.Fragment = ""
+					return u.String() + "?[redacted]"
+				}
+			}
+		}
+		return x
+	default:
+		return v
+	}
 }

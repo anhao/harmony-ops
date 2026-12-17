@@ -28,6 +28,7 @@ func (e *HTTPError) Error() string {
 }
 
 var missingField = regexp.MustCompile(`(?i)parameter is \[([a-z][a-z0-9_-]{0,63})\]`)
+var enumField = regexp.MustCompile(`(?i)\b([a-z][a-z0-9_-]{0,31})\s+must be one of\s+\[([a-z0-9_,.-]{1,64})\]`)
 var numericCode = regexp.MustCompile(`^-?[0-9]{1,12}$`)
 
 func responseError(res *http.Response, method, path string) error {
@@ -63,6 +64,9 @@ func responseError(res *http.Response, method, path string) error {
 	for _, c := range []json.RawMessage{reply.Code, reply.RtnCode, reply.Ret.Code, nested.Code} {
 		if v := strings.Trim(string(c), "\""); numericCode.MatchString(v) {
 			hints = append(hints, "Huawei code "+v)
+			if v == "50010034" {
+				hints = append(hints, "query time span exceeds 90-day limit")
+			}
 			break
 		}
 	}
@@ -75,6 +79,10 @@ func responseError(res *http.Response, method, path string) error {
 	// Classify free-form messages. Never echo arbitrary request values from them.
 	for _, message := range []string{reply.Message, reply.Msg, reply.ErrorDescription, reply.RtnDesc, reply.Ret.Msg, nested.Message} {
 		lower := strings.ToLower(message)
+		if m := enumField.FindStringSubmatch(message); m != nil {
+			hints = append(hints, m[1]+" must be one of ["+m[2]+"]")
+			break
+		}
 		if m := missingField.FindStringSubmatch(message); m != nil {
 			if strings.Contains(lower, "parameter is required") {
 				hints = append(hints, "missing required parameter "+m[1])

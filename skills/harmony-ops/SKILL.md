@@ -19,7 +19,7 @@ description: 华为应用市场（AppGallery/AGC）鸿蒙应用与元服务的�
 | 下载、用户、安装失败、元服务报表 | `reports read --kind downloads|users|failures|fa` |
 | 生产证书与签名 Profile | `cert list|ensure|set-default`、`provision profiles|profile-fetch|acl-*` |
 | 传包编译、预传复用、商店文案/封面/资质 | `upload file [--bind-package] [--reuse-staged]`、`upload list|bind|prune`、`app update|language-update|file-update|required-qualifications` |
-| 评论质量、内测、域名、商品、游戏 | `comments`、`reports crash-trend|upload-symbols`、`testing`、`domain`、`products`、`assets`、`game`（见[专项操作](references/operations.md)） |
+| 评论质量、内测、域名、商品、游戏 | `comments list|ratings|show|reply`、`reports crash-trend|upload-symbols`、`testing`、`domain`、`products`、`assets`、`game`（见[专项操作](references/operations.md)） |
 
 ## 按请求选择操作
 

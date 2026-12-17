@@ -6,7 +6,7 @@
    - **API Client**：在「API客户端凭证」点「创建」，设置名称及已授权角色，确认后在该行下载 `agc-apiclient-….json`。查询评论还需应用推广引擎的登录记录及查看或管理评论权限。
 3. 用户已授权操作控制台且会话可用时，代为完成相应步骤。遇到本人登录、账号持有人授权或需要用户提供本地文件时，只说明当前需要的动作。使用文件路径传递凭证，密钥留在本机。
 4. 在目标工程运行 `harmony-ops config import service-account "文件路径"` 或 `harmony-ops config import api-client "文件路径"`。项目默认文件分别为 `.harmony-ops/service-account.json` 和 `.harmony-ops/api-client.json`。用户指定跨项目共享时使用 `--scope global`；获准替换现有默认文件时使用 `--replace`。
-5. 用只读业务请求验证刚导入的文件，并显式传入实际保存路径，避免环境变量指向另一份凭证。服务账号可用 `cert list --credentials 路径`；验证评论权限用 `comments list --api-client 路径 --app-id APP_ID`，按请求添加 `-p beginTime=毫秒`、`-p endTime=毫秒`、`-p countries=CN` 等条件。读取业务成功码和记录数；空列表可以是成功回执。
+5. 用只读业务请求验证刚导入的文件，并显式传入实际保存路径，避免环境变量指向另一份凭证。服务账号可用 `cert list --credentials 路径`；验证评论权限用 `comments list --api-client 路径 --app-id APP_ID --days 7 --country CN`（也可使用 `--from YYYY-MM-DD --to YYYY-MM-DD`）。读取业务成功码和记录数；空列表可以是成功回执。
 6. 401 时核对凭证类型、实际路径和文件是否有效；403 时核对角色、开发者授权范围和目标应用权限。向用户报告通过验证的操作，或需要补齐的具体权限。
 
 控制台字段和授权方式见[华为服务端授权](https://developer.huawei.com/consumer/cn/doc/App/agc-help-connect-api-obtain-server-auth-0000002271134661/)。

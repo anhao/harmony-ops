@@ -79,6 +79,16 @@ func addOperations(root *cobra.Command) {
 			group.AddCommand(verified)
 			continue
 		}
+		if op.Group == "comments" {
+			switch op.Name {
+			case "list", "ratings":
+				group.AddCommand(commentsQueryCommand(op))
+				continue
+			case "reply":
+				group.AddCommand(commentsReplyCommand(op))
+				continue
+			}
+		}
 		var values []string
 		var appID, input, output string
 		cmd := &cobra.Command{Use: op.Name, Short: op.Title, Args: cobra.NoArgs, Long: fmt.Sprintf("%s\n%s %s\nParameters (! required): %s\nAuthentication: %s\n%s", op.Title, op.Method, op.Path, strings.Join(op.Parameters(), ", "), op.Auth, op.Doc), RunE: func(cmd *cobra.Command, _ []string) error {

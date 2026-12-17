@@ -95,3 +95,44 @@ func TestDomainCategories(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateErrorEnvelopes(t *testing.T) {
+	replyOp, _ := Find("comments", "reply")
+	listOp, _ := Find("comments", "list")
+	appOp, _ := Find("app", "show")
+
+	// 1. Top-level code/msg returned on an rtnCode-expecting operation (must not be swallowed as "response missing rtnCode").
+	c := capture{reply: `{"code":20770003,"msg":"lang must be one of [zh,en,bo,ug]."}`}
+	_, err := replyOp.Call(t.Context(), &c, nil, json.RawMessage(`{"appId":"a"}`))
+	if err == nil || !strings.Contains(err.Error(), "code=20770003") || !strings.Contains(err.Error(), "lang must be one of [zh,en,bo,ug].") || strings.Contains(err.Error(), "response missing") {
+		t.Fatalf("expected code/msg error, got %v", err)
+	}
+
+	// 2. rtnCode/rtnDesc with 50010034 readable hint.
+	c = capture{reply: `{"rtnCode":50010034,"rtnDesc":"time span exceeds limit"}`}
+	_, err = listOp.Call(t.Context(), &c, url.Values{"appId": {"a"}, "beginTime": {"1"}, "endTime": {"2"}, "countries": {"CN"}}, nil)
+	if err == nil || !strings.Contains(err.Error(), "rtnCode=50010034") || !strings.Contains(err.Error(), "time span exceeds limit") || !strings.Contains(err.Error(), "90 days") {
+		t.Fatalf("expected rtnCode 50010034 diagnostic with hint, got %v", err)
+	}
+
+	// 3. ret.code/ret.msg preserves msg.
+	c = capture{reply: `{"ret":{"code":204144660,"msg":"version under review"}}`}
+	_, err = appOp.Call(t.Context(), &c, url.Values{"appId": {"a"}}, nil)
+	if err == nil || !strings.Contains(err.Error(), "ret.code=204144660") || !strings.Contains(err.Error(), "version under review") {
+		t.Fatalf("expected ret.code/ret.msg diagnostic, got %v", err)
+	}
+
+	// 4. Unknown response structure appends redacted, truncated raw snippet.
+	c = capture{reply: `{"unexpected":"shape","client_secret":"super-secret","url":"https://obs.invalid/x?signature=leak"}`}
+	_, err = listOp.Call(t.Context(), &c, url.Values{"appId": {"a"}, "beginTime": {"1"}, "endTime": {"2"}, "countries": {"CN"}}, nil)
+	if err == nil || !strings.Contains(err.Error(), "response missing rtnCode") || !strings.Contains(err.Error(), `"unexpected":"shape"`) || strings.Contains(err.Error(), "super-secret") || strings.Contains(err.Error(), "signature=leak") {
+		t.Fatalf("expected redacted raw snippet on unknown envelope, got %v", err)
+	}
+
+	// 5. Non-JSON response appends raw snippet.
+	c = capture{reply: "<html>bad gateway</html>"}
+	_, err = appOp.Call(t.Context(), &c, url.Values{"appId": {"a"}}, nil)
+	if err == nil || !strings.Contains(err.Error(), "expected JSON object") || !strings.Contains(err.Error(), "bad gateway") {
+		t.Fatalf("expected raw snippet on non-JSON response, got %v", err)
+	}
+}
