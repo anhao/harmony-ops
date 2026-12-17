@@ -1,0 +1,1048 @@
+{
+  "questionnaireId": "171592594061778711",
+  "title": "中文-应用年龄分级问卷",
+  "questions": [
+    {
+      "questionNo": 1,
+      "questionId": "171592594061783799",
+      "group": "暴力内容",
+      "text": "应用是否包含与暴力相关的内容（呈现方式包括通过文字或声音提及、通过直观的图像或视频描绘）？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783840",
+          "label": "是",
+          "ratingLevel": 0
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783841",
+          "label": "否",
+          "ratingLevel": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 2,
+      "questionId": "171592594061783800",
+      "group": "暴力内容",
+      "text": "暴力相关的内容是应用的主要内容吗（呈现方式包括通过文字或声音提及、通过直观的图像或视频描绘）？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783842",
+          "label": "是",
+          "ratingLevel": 5
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783843",
+          "label": "否",
+          "ratingLevel": 2
+        }
+      ],
+      "dependsOn": [
+        {
+          "questionNo": 1,
+          "optionNo": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 3,
+      "questionId": "171592594061783801",
+      "group": "暴力内容",
+      "text": "暴力相关的内容是通过直观的图像或视频方式描绘的吗？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783844",
+          "label": "是",
+          "ratingLevel": 4
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783845",
+          "label": "否",
+          "ratingLevel": 2
+        }
+      ],
+      "dependsOn": [
+        {
+          "questionNo": 1,
+          "optionNo": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 4,
+      "questionId": "171592594061783802",
+      "group": "暴力内容",
+      "text": "暴力画面出现的频率和程度如何？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783846",
+          "label": "不包含",
+          "ratingLevel": 2
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783847",
+          "label": "极少/极轻微",
+          "ratingLevel": 2
+        },
+        {
+          "optionNo": 3,
+          "optionId": "171592594061783848",
+          "label": "偶尔/轻微",
+          "ratingLevel": 3
+        },
+        {
+          "optionNo": 4,
+          "optionId": "171592594061783849",
+          "label": "经常/较强烈",
+          "ratingLevel": 4
+        }
+      ],
+      "dependsOn": [
+        {
+          "questionNo": 1,
+          "optionNo": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 5,
+      "questionId": "171592594061783803",
+      "group": "暴力内容",
+      "text": "暴力内容的血腥程度如何？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783850",
+          "label": "不包含",
+          "ratingLevel": 2
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783851",
+          "label": "轻微",
+          "ratingLevel": 3
+        },
+        {
+          "optionNo": 3,
+          "optionId": "171592594061783852",
+          "label": "较强烈",
+          "ratingLevel": 4
+        },
+        {
+          "optionNo": 4,
+          "optionId": "171592594061783853",
+          "label": "强烈",
+          "ratingLevel": 5
+        }
+      ],
+      "dependsOn": [
+        {
+          "questionNo": 1,
+          "optionNo": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 6,
+      "questionId": "171592594061783804",
+      "group": "令人恐惧的内容",
+      "text": "应用是否包含可能令人感到不安、惊慌或恐怖的内容？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783854",
+          "label": "是",
+          "ratingLevel": 0
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783855",
+          "label": "否",
+          "ratingLevel": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 7,
+      "questionId": "171592594061783805",
+      "group": "令人恐惧的内容",
+      "text": "令人惊慌的元素在应用中出现的频率和程度如何？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783856",
+          "label": "不包含",
+          "ratingLevel": 2
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783857",
+          "label": "极少/极轻微",
+          "ratingLevel": 2
+        },
+        {
+          "optionNo": 3,
+          "optionId": "171592594061783858",
+          "label": "偶尔/轻微",
+          "ratingLevel": 3
+        },
+        {
+          "optionNo": 4,
+          "optionId": "171592594061783859",
+          "label": "经常/较强烈",
+          "ratingLevel": 4
+        }
+      ],
+      "dependsOn": [
+        {
+          "questionNo": 6,
+          "optionNo": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 8,
+      "questionId": "171592594061783806",
+      "group": "令人恐惧的内容",
+      "text": "令人恐怖的元素在应用中出现的频率和程度如何？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783860",
+          "label": "不包含",
+          "ratingLevel": 2
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783861",
+          "label": "偶尔/轻微",
+          "ratingLevel": 3
+        },
+        {
+          "optionNo": 3,
+          "optionId": "171592594061783862",
+          "label": "经常/较强烈",
+          "ratingLevel": 4
+        },
+        {
+          "optionNo": 4,
+          "optionId": "171592594061783863",
+          "label": "频繁/强烈",
+          "ratingLevel": 5
+        }
+      ],
+      "dependsOn": [
+        {
+          "questionNo": 6,
+          "optionNo": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 9,
+      "questionId": "171592594061783807",
+      "group": "性相关的内容",
+      "text": "应用是否包含亲密关系、暴露衣着、性暗示、性或裸体内容（呈现方式包括使人联想到、通过文字或声音提及、通过直观的图像或视频描绘）？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783864",
+          "label": "是",
+          "ratingLevel": 0
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783865",
+          "label": "否",
+          "ratingLevel": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 10,
+      "questionId": "171592594061783808",
+      "group": "性相关的内容",
+      "text": "亲密关系、暴露衣着、性暗示、性或裸体内容是应用的主要内容吗（呈现方式包括使人联想到、通过文字或声音提及、通过直观的图像或视频描绘）？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783866",
+          "label": "是",
+          "ratingLevel": 5
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783867",
+          "label": "否",
+          "ratingLevel": 3
+        }
+      ],
+      "dependsOn": [
+        {
+          "questionNo": 9,
+          "optionNo": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 11,
+      "questionId": "171592594061783809",
+      "group": "性相关的内容",
+      "text": "此类亲密关系、暴露衣着、性暗示、性或裸体内容是通过直观的图像或视频方式描绘的吗？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783868",
+          "label": "是",
+          "ratingLevel": 4
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783869",
+          "label": "否",
+          "ratingLevel": 3
+        }
+      ],
+      "dependsOn": [
+        {
+          "questionNo": 9,
+          "optionNo": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 12,
+      "questionId": "171592594061783810",
+      "group": "性相关的内容",
+      "text": "此类亲密关系、暴露衣着、性暗示、性或裸体画面出现的频率和程度如何（呈现方式包括使人联想到、通过文字或声音提及、通过直观的图像或视频描绘）？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783870",
+          "label": "不包含",
+          "ratingLevel": 3
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783871",
+          "label": "经常/较强烈",
+          "ratingLevel": 4
+        },
+        {
+          "optionNo": 3,
+          "optionId": "171592594061783872",
+          "label": "频繁/强烈",
+          "ratingLevel": -1
+        }
+      ],
+      "dependsOn": [
+        {
+          "questionNo": 9,
+          "optionNo": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 13,
+      "questionId": "171592594061783811",
+      "group": "不良语言",
+      "text": "应用是否包含任何可能令人反感的言论？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783873",
+          "label": "是",
+          "ratingLevel": 0
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783874",
+          "label": "否",
+          "ratingLevel": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 14,
+      "questionId": "171592594061783812",
+      "group": "不良语言",
+      "text": "令人反感的言论是该应用的主要内容吗？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783875",
+          "label": "是",
+          "ratingLevel": 4
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783876",
+          "label": "否",
+          "ratingLevel": 3
+        }
+      ],
+      "dependsOn": [
+        {
+          "questionNo": 13,
+          "optionNo": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 15,
+      "questionId": "171592594061783813",
+      "group": "不良语言",
+      "text": "应用是否包含任何与性有关的脏话、辱骂或亵渎？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783877",
+          "label": "是",
+          "ratingLevel": 5
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783878",
+          "label": "否",
+          "ratingLevel": 3
+        }
+      ],
+      "dependsOn": [
+        {
+          "questionNo": 13,
+          "optionNo": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 16,
+      "questionId": "171592594061783814",
+      "group": "不良语言",
+      "text": "应用是否包含针对性别、种族、宗教、民族、地域、性取向或其他特定群体与刻板印象的歧视、诽谤、鼓动仇恨或恶意攻击内容？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783879",
+          "label": "是",
+          "ratingLevel": -1
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783880",
+          "label": "否",
+          "ratingLevel": 3
+        }
+      ],
+      "dependsOn": [
+        {
+          "questionNo": 13,
+          "optionNo": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 17,
+      "questionId": "171592594061783815",
+      "group": "受管制物品与活动",
+      "text": "应用是否包含受年龄限制的项目或活动内容（例如药品、医疗活动、酒精饮品、烟草、电子烟、枪械）？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783881",
+          "label": "是",
+          "ratingLevel": 0
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783882",
+          "label": "否",
+          "ratingLevel": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 18,
+      "questionId": "171592594061783816",
+      "group": "受管制物品与活动",
+      "text": "违规药品的相关内容是否是应用的主要内容？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783883",
+          "label": "是",
+          "ratingLevel": 5
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783884",
+          "label": "否",
+          "ratingLevel": 4
+        }
+      ],
+      "dependsOn": [
+        {
+          "questionNo": 17,
+          "optionNo": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 19,
+      "questionId": "171592594061783817",
+      "group": "受管制物品与活动",
+      "text": "违规药品的相关内容是以直观可见的方式描绘的吗？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783885",
+          "label": "是",
+          "ratingLevel": 5
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783886",
+          "label": "否",
+          "ratingLevel": 4
+        }
+      ],
+      "dependsOn": [
+        {
+          "questionNo": 17,
+          "optionNo": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 20,
+      "questionId": "171592594061783818",
+      "group": "受管制物品与活动",
+      "text": "应用是否包含大量酒精饮品图片？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783887",
+          "label": "是",
+          "ratingLevel": 0
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783888",
+          "label": "否",
+          "ratingLevel": 4
+        }
+      ],
+      "dependsOn": [
+        {
+          "questionNo": 17,
+          "optionNo": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 21,
+      "questionId": "171592594061783819",
+      "group": "受管制物品与活动",
+      "text": "应用的主要目的是否是推销酒精饮品？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783889",
+          "label": "是",
+          "ratingLevel": 5
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783890",
+          "label": "否",
+          "ratingLevel": 4
+        }
+      ],
+      "dependsOn": [
+        {
+          "questionNo": 20,
+          "optionNo": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 22,
+      "questionId": "171592594061783820",
+      "group": "受管制物品与活动",
+      "text": "应用是否包含电子烟内容？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783891",
+          "label": "是",
+          "ratingLevel": -1
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783892",
+          "label": "否",
+          "ratingLevel": 4
+        }
+      ],
+      "dependsOn": [
+        {
+          "questionNo": 17,
+          "optionNo": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 23,
+      "questionId": "171592594061783821",
+      "group": "受管制物品与活动",
+      "text": "应用是否频繁地向用户展示或推销现实中的医疗药品、产品或手术内容？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783893",
+          "label": "是",
+          "ratingLevel": 4
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783894",
+          "label": "否",
+          "ratingLevel": 4
+        }
+      ],
+      "dependsOn": [
+        {
+          "questionNo": 17,
+          "optionNo": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 24,
+      "questionId": "171592594061783822",
+      "group": "受管制物品与活动",
+      "text": "应用的主要目的是否是推广任何其他受年龄限制的活动或项目？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783895",
+          "label": "是",
+          "ratingLevel": 5
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783896",
+          "label": "否",
+          "ratingLevel": 4
+        }
+      ],
+      "dependsOn": [
+        {
+          "questionNo": 17,
+          "optionNo": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 25,
+      "questionId": "171592594061783823",
+      "group": "模拟赌博、真实赌博或法定货币支付",
+      "text": "应用是否包含利用有价之物来竞争输赢的玩法或机制（包括抽奖、概率红包、转盘等类似形式）？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783897",
+          "label": "是",
+          "ratingLevel": 0
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783898",
+          "label": "否",
+          "ratingLevel": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 26,
+      "questionId": "171592594061783824",
+      "group": "模拟赌博、真实赌博或法定货币支付",
+      "text": "应用是否包含通常在棋牌室、娱乐城、赌场、赛马场等传统赌博场所中进行的游戏？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783899",
+          "label": "是",
+          "ratingLevel": 3
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783900",
+          "label": "否",
+          "ratingLevel": 2
+        }
+      ],
+      "dependsOn": [
+        {
+          "questionNo": 25,
+          "optionNo": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 27,
+      "questionId": "171592594061783825",
+      "group": "模拟赌博、真实赌博或法定货币支付",
+      "text": "应用是否鼓励或教导进行通常被视为传统赌博手段的投机游戏？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783901",
+          "label": "是",
+          "ratingLevel": 5
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783902",
+          "label": "否",
+          "ratingLevel": 2
+        }
+      ],
+      "dependsOn": [
+        {
+          "questionNo": 25,
+          "optionNo": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 28,
+      "questionId": "171592594061783826",
+      "group": "模拟赌博、真实赌博或法定货币支付",
+      "text": "应用是否允许或需要用户使用法定货币或以货币换取的有价之物下注或支付入场费，来竞争输赢，并有机会赢得法定货币返还或币值高昂的奖品？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783903",
+          "label": "是",
+          "ratingLevel": 5
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783904",
+          "label": "否",
+          "ratingLevel": 2
+        }
+      ],
+      "dependsOn": [
+        {
+          "questionNo": 25,
+          "optionNo": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 29,
+      "questionId": "171592594061783827",
+      "group": "模拟赌博、真实赌博或法定货币支付",
+      "text": "应用是否提供使用法定货币支付来进行抽奖、夺宝（如抽奖、概率红包、转盘等形式）并提现的功能？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783905",
+          "label": "是",
+          "ratingLevel": 5
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783906",
+          "label": "否",
+          "ratingLevel": 2
+        }
+      ],
+      "dependsOn": [
+        {
+          "questionNo": 25,
+          "optionNo": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 30,
+      "questionId": "171592594061783828",
+      "group": "法律与道德",
+      "text": "应用是否允许正面宣扬实施恐怖主义活动？（新闻和科普性质除外）",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783907",
+          "label": "是",
+          "ratingLevel": -1
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783908",
+          "label": "否",
+          "ratingLevel": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 31,
+      "questionId": "171592594061783829",
+      "group": "用户间交互",
+      "text": "应用是否允许用户生产内容或进行用户间社交（如评论、私信、弹幕等）？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783909",
+          "label": "是",
+          "ratingLevel": 0
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783910",
+          "label": "否",
+          "ratingLevel": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 32,
+      "questionId": "171592594061783830",
+      "group": "用户间交互",
+      "text": "应用的主要目的是否是搭建社区或平台，供用户向其他陌生用户公开地发布或分享内容，内容形式包括语音、文字、图片、音频或视频等？（如社会化媒体平台、博客平台、在线图片与视频分享平台、在线约会与社交平台、论坛社区平台等）",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783911",
+          "label": "是",
+          "ratingLevel": 3
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783912",
+          "label": "否",
+          "ratingLevel": 2
+        }
+      ],
+      "dependsOn": [
+        {
+          "questionNo": 31,
+          "optionNo": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 33,
+      "questionId": "171592594061783831",
+      "group": "用户间交互",
+      "text": "应用是否包含恋爱交友内容？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783913",
+          "label": "是",
+          "ratingLevel": 5
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783914",
+          "label": "否",
+          "ratingLevel": 2
+        }
+      ],
+      "dependsOn": [
+        {
+          "questionNo": 31,
+          "optionNo": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 34,
+      "questionId": "171592594061783832",
+      "group": "用户间交互",
+      "text": "应用是否允许用户向陌生用户公开地发布或分享裸体内容？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783915",
+          "label": "是",
+          "ratingLevel": -1
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783916",
+          "label": "否",
+          "ratingLevel": 2
+        }
+      ],
+      "dependsOn": [
+        {
+          "questionNo": 31,
+          "optionNo": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 35,
+      "questionId": "171592594061783833",
+      "group": "用户间交互",
+      "text": "应用是否允许用户向陌生用户公开地发布或分享真实的暴力图片（在新闻背景下除外）？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783917",
+          "label": "是",
+          "ratingLevel": 5
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783918",
+          "label": "否",
+          "ratingLevel": 2
+        }
+      ],
+      "dependsOn": [
+        {
+          "questionNo": 31,
+          "optionNo": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 36,
+      "questionId": "171592594061783834",
+      "group": "用户间交互",
+      "text": "应用是否将用户的当前实际位置与其他用户共享？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783919",
+          "label": "是",
+          "ratingLevel": 3
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783920",
+          "label": "否",
+          "ratingLevel": 2
+        }
+      ],
+      "dependsOn": [
+        {
+          "questionNo": 31,
+          "optionNo": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 37,
+      "questionId": "171592594061783835",
+      "group": "用户信息收集",
+      "text": "应用是否需要用户创建账号或包含其他收集个人信息的行为？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783921",
+          "label": "是",
+          "ratingLevel": 1
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783922",
+          "label": "否",
+          "ratingLevel": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 38,
+      "questionId": "171592594061783836",
+      "group": "用户信息收集",
+      "text": "应用是否收集用户的地理信息或基于用户地理信息提供服务？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783923",
+          "label": "是",
+          "ratingLevel": 1
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783924",
+          "label": "否",
+          "ratingLevel": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 39,
+      "questionId": "171592594061783837",
+      "group": "其他",
+      "text": "应用是否允许用户在应用内支付？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783925",
+          "label": "是",
+          "ratingLevel": 1
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783926",
+          "label": "否",
+          "ratingLevel": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 40,
+      "questionId": "171592594061783838",
+      "group": "其他",
+      "text": "应用内是否包含无限制的网络访问功能？如内置可访问任意网页的浏览器、网页访问功能或搜索引擎等。",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783927",
+          "label": "是",
+          "ratingLevel": 4
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783928",
+          "label": "否",
+          "ratingLevel": 1
+        }
+      ]
+    },
+    {
+      "questionNo": 41,
+      "questionId": "171592594061783839",
+      "group": "金融类",
+      "text": "应用是否仅包含金融理财相关的内容？",
+      "options": [
+        {
+          "optionNo": 1,
+          "optionId": "171592594061783929",
+          "label": "是",
+          "ratingLevel": 4
+        },
+        {
+          "optionNo": 2,
+          "optionId": "171592594061783930",
+          "label": "否",
+          "ratingLevel": 1
+        }
+      ]
+    }
+  ]
+}

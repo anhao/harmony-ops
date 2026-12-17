@@ -19,6 +19,7 @@ import (
 
 	"github.com/smallstep/pkcs7"
 
+	"harmony-ops/internal/apps"
 	"harmony-ops/internal/config"
 	"harmony-ops/internal/connect"
 	"harmony-ops/internal/distribution"
@@ -37,8 +38,9 @@ type CLIInfo struct {
 
 type ProjectReport struct {
 	project.Info
-	Settings config.ProjectSettings `json:"settings,omitempty"`
-	Error    string                 `json:"error,omitempty"`
+	PACStatus string                 `json:"pac_status,omitempty"`
+	Settings  config.ProjectSettings `json:"settings,omitempty"`
+	Error     string                 `json:"error,omitempty"`
 }
 
 type CredentialCheck struct {
@@ -150,6 +152,20 @@ func Run(opts Options) Report {
 		report.NextSteps = append(report.NextSteps, "run inside your app project root, or bind a custom subdirectory with 'harmony-ops config set harmony-dir <subdir>'")
 	} else {
 		report.Warnings = append(report.Warnings, projInfo.Notes...)
+		if projInfo.PACManifestPath != "" {
+			if pacRes, pacErr := apps.ValidatePACFile(projInfo.PACManifestPath); pacErr != nil {
+				report.Project.PACStatus = "error"
+				report.Warnings = append(report.Warnings, "failed to read AppScope/pac.json5: "+pacErr.Error())
+			} else if !pacRes.Valid {
+				report.Project.PACStatus = "invalid"
+				report.Warnings = append(report.Warnings, "AppScope/pac.json5 has validation errors (run 'harmony-ops app pac-check'): "+strings.Join(pacRes.Errors, "; "))
+			} else {
+				report.Project.PACStatus = "valid"
+				report.Warnings = append(report.Warnings, pacRes.Warnings...)
+			}
+		} else {
+			report.Project.PACStatus = "absent"
+		}
 		if settings.AppID == "" {
 			report.NextSteps = append(report.NextSteps, "bind a default App ID for this project with 'harmony-ops config set app-id <APP_ID>'")
 		}

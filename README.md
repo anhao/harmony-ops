@@ -23,7 +23,7 @@
 | 功能模块 | 命令组 | 核心能力 | 鉴权凭证 |
 |---|---|---|---|
 | **环境与工程体检** | `doctor` | 一键只读检查工程框架、包名、凭证有效性、默认证书与 Profile 有效期预警、Keystore 与 Skill 状态；`--verify` 做在线连通性探测 | 本地 / 可选在线 |
-| **应用与商店资料** | `app` | 按项目列出团队应用（`list`）、包名查 App ID（`resolve`）、基础资料、多语言文案与更新说明、截图/图标/视频封面、年龄分级、用户协议、隐私政策、资质管理、**审拒问题工单**（`issues`）、预约上架、分阶段发布、撤审、下架 | Service Account / API Client（年龄分级仅 API Client） |
+| **应用与商店资料** | `app` | 列出应用（`list`）、包名查 App ID（`resolve`）、快捷建应用（`create`）、**内置华为官方分类 ID 查询**（`categories`）、基础资料与文案截图、**免浏览器创建并绑定托管隐私政策**（`privacy-create`）、**`pac.json5` 隐私清单生成与离线校验**（`pac-init` / `pac-check`）、**免浏览器年龄分级**（`age-rating`，内置 41 题中文应用问卷）、按标签查资质（`required-qualifications --tag-id`）、**审拒问题工单**（`issues`）、预约/分阶段、撤审、下架 | Service Account / API Client（年龄分级仅 API Client） |
 | **版本状态与提审** | `release` | 查各版本状态（`status`）、**只读提审前检查**（`check`）、校验后安全提交商用审核（`submit`，支持预约与分阶段） | Service Account / API Client |
 | **传包与素材上传** | `upload` | 上传商用 `.app` 包/测试包/商店素材；`upload file` 预传自动暂存记录（`upload list` / `upload prune`）；`upload bind` 与 `upload file --bind-package`（支持 `--reuse-staged` 防重传）复用 `objectId` 关联版本并轮询编译结果 | Service Account / API Client |
 | **发布证书管理** | `cert` | 查询发布证书（`list`）、**防重复创建与公钥复用**（`ensure`）、设置项目/全局默认生产证书（`set-default`） | Service Account / API Client |

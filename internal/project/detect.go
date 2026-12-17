@@ -20,6 +20,7 @@ type Info struct {
 	HarmonyRoot      string   `json:"harmony_root,omitempty"`
 	ManifestPath     string   `json:"manifest_path,omitempty"`
 	BuildProfilePath string   `json:"build_profile_path,omitempty"`
+	PACManifestPath  string   `json:"pac_manifest_path,omitempty"`
 	BundleName       string   `json:"bundle_name,omitempty"`
 	Products         Products `json:"products,omitempty"`
 	Notes            []string `json:"notes,omitempty"`
@@ -177,6 +178,9 @@ func populateNative(info Info, harmonyRoot string) (Info, error) {
 	if bp := filepath.Join(harmonyRoot, "build-profile.json5"); fileExists(bp) {
 		info.BuildProfilePath = bp
 	}
+	if pac := filepath.Join(harmonyRoot, "AppScope", "pac.json5"); fileExists(pac) {
+		info.PACManifestPath = pac
+	}
 	bundle, products, err := readNativeProducts(harmonyRoot)
 	if err != nil {
 		return info, err
@@ -245,6 +249,9 @@ func detectUniApp(info Info, absRoot, manifestPath string) (Info, bool, error) {
 			}
 			if bp := filepath.Join(harmonyConfigs, "build-profile.json5"); fileExists(bp) {
 				info.BuildProfilePath = bp
+			}
+			if pac := filepath.Join(harmonyConfigs, "AppScope", "pac.json5"); fileExists(pac) {
+				info.PACManifestPath = pac
 			}
 		} else if bp := filepath.Join(harmonyConfigs, "build-profile.json5"); fileExists(bp) {
 			info.BuildProfilePath = bp

@@ -79,6 +79,24 @@ func addOperations(root *cobra.Command) {
 			group.AddCommand(verified)
 			continue
 		}
+		if op.Group == "app" && op.Name == "create" {
+			cmd := appCreateCommand(op)
+			cmd.GroupID = subGroupWorkflow
+			group.AddCommand(cmd)
+			continue
+		}
+		if op.Group == "app" && op.Name == "age-rating" {
+			cmd := appAgeRatingCommand(op)
+			cmd.GroupID = subGroupWorkflow
+			group.AddCommand(cmd)
+			continue
+		}
+		if op.Group == "app" && op.Name == "required-qualifications" {
+			cmd := appRequiredQualificationsCommand(op)
+			cmd.GroupID = subGroupAPI
+			group.AddCommand(cmd)
+			continue
+		}
 		if op.Group == "comments" {
 			switch op.Name {
 			case "list", "ratings":
@@ -183,6 +201,36 @@ func addOperations(root *cobra.Command) {
 		if len(op.BodyFields) > 0 {
 			cmd.Long += "\nJSON body fields (! required by the reference): " + strings.Join(op.BodyFields, ", ")
 		}
+		if op.Group == "app" && op.Name == "update" {
+			cmd.Long += "\n\nCommon field enums (use 'harmony-ops app categories --query <keyword>' to look up official category & tag IDs):\n" +
+				"  harmonyChildType   : secondary category ID (e.g. 10000000 工具, 10000002 效率, 10000004 教育)\n" +
+				"  kindMainTag        : primary tag ID (e.g. 15000005 工具, 15000007 AI, 15000039 日程清单)\n" +
+				"  kindSubTags        : array of tag IDs (usually includes kindMainTag, e.g. [15000005, 15000007])\n" +
+				"  publishCountry!    : comma-separated ISO country codes (e.g. \"CN\", \"CN,HK,SG\", or include \"OTHER\")\n" +
+				"  encrypted!         : 0 (not encrypted) or 1 (encrypted)\n" +
+				"  appNetType         : 0 (network required), 1 (offline), 2 (optional)\n" +
+				"  deviceTypes        : [{\"deviceType\":4,\"appAdapters\":\"\"}] (4=phone, 5=tablet, 19=PC/2in1, 7=watch, 2=TV)\n" +
+				"  appTariffType      : optional comma-separated in-app tariff codes (1=激活, 2=道具, 3=关卡, 4=虚拟币, 5=章节, 6=其他, 7=课程, 8=会员)\n" +
+				"  isAiGenerate       : 0 (no AI generative service) or 1 (yes; requires aiTypes)\n" +
+				"  aiTypes            : array when isAiGenerate=1 (1=text, 2=image, 3=audio, 4=video, 5=virtual scene, -1=other)\n" +
+				"  registeredDclType  : ICP filing server type (-1=clear, 0=Chinese Mainland server, 1=non-Mainland server, 2=standalone/offline)\n" +
+				"  registeredEntity   : sponsor match when registeredDclType=0 (1=matches developer account, 2=different)\n" +
+				"  registeredIdType   : sponsor ID type (-1=clear, 1=enterprise USCC, 2=individual ID card, 3=org code)\n" +
+				"  registeredIdNumber : sponsor certificate number matching registeredIdType\n" +
+				"  defaultLang        : e.g. \"zh-CN\""
+		}
+		if op.Group == "app" && op.Name == "file-update" {
+			cmd.Long += "\n\nCommon file objectId fields (upload files first via 'harmony-ops upload file --file <path>'):\n" +
+				"  appIconList          : localized app icons by lang/deviceType\n" +
+				"  screenShotList       : localized store screenshots by lang/deviceType (order preserved)\n" +
+				"  introVideoList       : intro video + poster objectId pairs\n" +
+				"  rcmdVideoList        : promo video + poster objectId pairs\n" +
+				"  rcmdPicList          : promo graphics\n" +
+				"  elecCertificate      : electronic copyright certificate PDF objectId\n" +
+				"  certificateList      : copyright or agency authorization certificate objectId array (max 10)\n" +
+				"  publicationList      : publication/ISBN proof objectId array (max 10)\n" +
+				"  otherCertificatesURL : zip archive objectId of other authorization materials (max 200MB)"
+		}
 		cmd.Flags().StringVar(&input, "body", "", "JSON or @file.json")
 		cmd.Flags().StringVar(&output, "out", "", "save response in a new private file")
 		group.AddCommand(cmd)
@@ -194,6 +242,10 @@ func addOperations(root *cobra.Command) {
 		groups[group].AddCommand(cmd)
 	}
 	addWorkflow("app", appList())
+	addWorkflow("app", appCategoriesCommand())
+	addWorkflow("app", appPrivacyCreateCommand())
+	addWorkflow("app", appPacInitCommand())
+	addWorkflow("app", appPacCheckCommand())
 	addWorkflow("provision", profileFetch())
 	addWorkflow("upload", uploadFile())
 	addWorkflow("upload", uploadList())

@@ -15,10 +15,10 @@ description: 华为应用市场（AppGallery/AGC）鸿蒙应用与元服务的�
 | 需求 | 优先入口（避免手拼底层分片/原始导出接口） |
 |---|---|
 | 环境/凭证/证书过期体检 | `doctor`（加 `--verify` 做只读连通性校验）、`config`、`skill` |
-| 找应用、查状态、提审与审拒 | `app list` / `app resolve`、`release status|check|submit`、`app issues` |
+| 找应用、建应用、查状态、提审与审拒 | `app list|resolve|create|categories`、`release status|check|submit`、`app issues` |
 | 下载、用户、安装失败、元服务报表 | `reports read --kind downloads|users|failures|fa` |
 | 生产证书与签名 Profile | `cert list|ensure|set-default`、`provision profiles|profile-fetch|acl-*` |
-| 传包编译、预传复用、商店文案/封面/资质 | `upload file [--bind-package] [--reuse-staged]`、`upload list|bind|prune`、`app update|language-update|file-update|required-qualifications` |
+| 传包编译、预传复用、商店文案/封面/资质/隐私/年龄分级 | `upload file [--bind-package] [--reuse-staged]`、`upload list|bind|prune`、`app update|language-update|file-update|privacy-create|pac-init|pac-check|age-rating|required-qualifications` |
 | 评论质量、内测、域名、商品、游戏 | `comments list|ratings|show|reply`、`reports crash-trend|upload-symbols`、`testing`、`domain`、`products`、`assets`、`game`（见[专项操作](references/operations.md)） |
 
 ## 按请求选择操作
@@ -26,6 +26,7 @@ description: 华为应用市场（AppGallery/AGC）鸿蒙应用与元服务的�
 - “上周下载了多少，有没有变好？” 查询下载报表并解释时间范围和指标；“上周”用上一个完整自然周，比较等长周期。
 - “应用审核被拒了，看看原因。” 只读。先查 `release status` 确认目标版本状态，再查 `app issues` 拉取未处理问题工单，归纳驳回项并给出修改建议；若需修改商店资料、资质或重新传包，说明变更范围后再执行，改完用 `release check` 校验。
 - “看看能不能提审。” 只读。先 `release status` 取当前版本、类型和关联包。能唯一确定时，用 `release check --version-id VERSION --package-id PACKAGE`（企业发布传对应 `--release-type`）。多个候选包时列给用户选择。说明版本状态、包绑定及编译检查结果，审核结论由华为给出。
+- “帮我上架这个应用。” 端到端顺序：① `doctor` + `app resolve`/`app list` 定位 `appId`（全新应用先 `app create --save-default`），`release status` 看当前版本状态；② 若缺发布包，按下方准备证书/Profile 并交由构建工具打 release `.app`（首次上架若收集数据或用到 `preferences` 等特殊 API，打包前可用 `app pac-init` / `app pac-check` 维护 `AppScope/pac.json5` 让 AGC 自动生成隐私标签）；③ 传包编译（上一版审核中先 `upload file` 预传，可编辑时 `upload file --bind-package` 或 `upload bind`）；④ `app show` 查现状，发新版通常只需 `app language-update` 更新 `newFeatures`，首次上架先 `app categories --query` 查准确分类 ID 再按序执行：托管隐私政策先查 `app privacy-list`，无现成协议时直接 `app privacy-create --app-name ... --company ... --brief ... --email ... --bind` 免浏览器创建、生成托管链接并绑定（或改用自托管外链 `privacyPolicy`）→ `app update`（含分类/国家/AI 声明/备案等）→ `app age-rating`（轻量扫工程，无特征默认填否）→ `language-update`/`file-update`（含截图与电子版权/代理证书）/`required-qualifications --tag-id`（无 `pac.json5` 时仅首次上架需在 AGC 版本页确认一次「隐私标签信息录入 → 否」；缺少主体/邮箱、外部素材或资质时一次性提示用户）；⑤ `release check` 通过后再 `release submit`，最后回查 `release status` 汇总结果。
 - “替我提交这个版本审核。” 目标明确后走下方提交流程。“帮我看看”“检查一下”只授权查询。
 
 ## 查应用状态与运营数据
@@ -40,7 +41,7 @@ description: 华为应用市场（AppGallery/AGC）鸿蒙应用与元服务的�
 
 1. 准备生产签名时，先用 `config resolve certificate` 查默认生产证书，有配置就用 `cert ensure` 核对并复用。用户指定设置默认值时用 `cert list` 找到唯一匹配的发布证书，再用 `cert set-default --cert-id ID --scope global|project`。已有签名材料用 `cert ensure --certificate release.cer` 精确匹配。只有在需申请首张时才传 `cert ensure --csr release.csr`。成功返回指纹及路径。查询失败、身份不匹配或回执不确定时按错误信息回查。
 2. 用 `provision profiles --app-id APP_ID` 定位 Profile，用 `provision profile-fetch --profile-id ID --certificate release.cer` 下载、校验签名、有效期、应用及证书绑定，再写入当前项目。支持在原生工程根目录及 Flutter/RN/uni-app 根目录执行。发布 Profile 自动选择 `release` 产品，调试 Profile 自动选择 `default` 产品；工程使用其他名称时按构建目标显式传 `--product 产品名`。核对输出的 `product` 和包名。成功后将 `bindingPath` 交给构建方（本地编译签出 `.app` 交由 DevEco Studio / `devecocli build` / 对应框架构建工具，不由 `harmony-ops` 执行），其中 `certpath`、`profile` 均相对于清单目录。需要全局保存时传 `--scope global`。核对默认生产证书时传 `--certificate production.cer`。申请新 Profile 时用 `provision profile-create --body @profile.json`，证书 ID 来自上一步。受限 ACL 先查 `acl-eligible`、`acl-status`，按真实用途申请并跟踪审批。
-3. 备齐目标版本、签名包与用户指定的商店资料。按操作需要用 `app update`、`language-update`、`file-update` 和资质、隐私协议等命令。若上一版本仍在审核中，可先用 `upload file --file FILE`（不加 `--bind-package`）预上传，CLI 会自动记录到 `.harmony-ops/staged-uploads.json`；待过审后先 `upload list` 核对暂存包，优先用 `upload bind`（或 `upload file --file FILE --bind-package --reuse-staged`）复用已有 `objectId` 关联并等待编译，仅当华为返回对象过期/不存在时再重传（可显式加 `--fallback-reupload` 或 `--fallback-file`）。常规发版直接 `upload file --file FILE --bind-package`。留存 objectId、packageId、上传时间和变更后的版本状态。
+3. 备齐目标版本、签名包与用户指定的商店资料。按操作需要用 `app update`、`language-update`、`file-update` 和资质、隐私协议等命令。需要设置或更新年龄分级时（须先完成应用分类设置，且使用 API Client），做**轻量扫描**（仅看 `module.json5` 权限、IAP/支付、账号登录与明显功能，**不要重度扫全库**），未明显检测到的项目一律按「否」处理，直接执行 `app age-rating`（默认 `--preset standard` 全部根题选「否」得 3+，仅按需加 `--collect-info`/`--location`/`--iap`/`--unrestricted-web`/`--finance-only` 或 `--answer`），上架流程中无需逐题打断用户，提交后在结果中一并汇报；仅遇 `-1` 禁上架红线或复杂敏感内容确实无法判断时再确认。若上一版本仍在审核中，可先用 `upload file --file FILE`（不加 `--bind-package`）预上传，CLI 会自动记录到 `.harmony-ops/staged-uploads.json`；待过审后先 `upload list` 核对暂存包，优先用 `upload bind`（或 `upload file --file FILE --bind-package --reuse-staged`）复用已有 `objectId` 关联并等待编译，仅当华为返回对象过期/不存在时再重传（可显式加 `--fallback-reupload` 或 `--fallback-file`）。常规发版直接 `upload file --file FILE --bind-package`。留存 objectId、packageId、上传时间和变更后的版本状态。
 4. 仅当用户的任务包含提交时，使用 `release submit --version-id VERSION --package-id PACKAGE --uploaded-at RFC3339`，按用户指定传预约和分阶段范围。出现超时，先查目标版本状态和回执。下架接口仅向华为允许清单内账号开放。撤审、下架、删除商品和关闭促销会立即对外生效或不可撤销，执行前复述目标对象、影响范围并取得明确确认；发布测试、邀请测试员、回复评论和激活商品按用户指定的对象及操作执行。
 
 ## 凭证与回执
