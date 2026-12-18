@@ -179,6 +179,9 @@ func TestDeviceLoginRefreshUploadAndSubmit(t *testing.T) {
 	if err := os.WriteFile(appPath, []byte("fake-app-bytes"), 0644); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := client.UploadFileWithSHA256(t.Context(), "package", "com.example.demo", appPath, "different-digest"); err == nil || !strings.Contains(err.Error(), "changed after verification") {
+		t.Fatalf("expected changed installer to be rejected before upload, got %v", err)
+	}
 	upRes, err := client.UploadFile(t.Context(), "package", "com.example.demo", appPath)
 	if err != nil || upRes.FileID != "file_package" || uploadTicketSeen != "Bearer hmapp_up_ticket_secret" || string(uploadedBytes) != "fake-app-bytes" {
 		t.Fatalf("UploadFile failed: res=%+v ticket=%q err=%v", upRes, uploadTicketSeen, err)

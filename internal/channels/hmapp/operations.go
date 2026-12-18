@@ -42,11 +42,11 @@ func toScope(raw string) config.Scope {
 
 // LoginOptions controls the interactive OAuth 2.0 Device Flow login.
 type LoginOptions struct {
-	Scope       string // storage scope: global (default) or project
-	OAuthScope  string // space-separated OAuth scopes
-	DeviceName  string
-	NoBrowser   bool
-	OnPrompt    func(code DeviceCodeResponse, browserOpened bool, browserErr error)
+	Scope      string // storage scope: global (default) or project
+	OAuthScope string // space-separated OAuth scopes
+	DeviceName string
+	NoBrowser  bool
+	OnPrompt   func(code DeviceCodeResponse, browserOpened bool, browserErr error)
 }
 
 // LoginResult is returned on successful device authorization (no raw secrets exposed).
@@ -278,6 +278,12 @@ func (c *Client) ListLicenses(ctx context.Context) (LicensesResponse, error) {
 
 // UploadFile validates a local file, computes SHA-256, calls uploads/presign, and streams PUT binary upload.
 func (c *Client) UploadFile(ctx context.Context, purpose, packageName, filePath string) (UploadResult, error) {
+	return c.UploadFileWithSHA256(ctx, purpose, packageName, filePath, "")
+}
+
+// UploadFileWithSHA256 pins a previously verified package to its digest. Hash
+// and upload from the same descriptor, even if a concurrent build replaces it.
+func (c *Client) UploadFileWithSHA256(ctx context.Context, purpose, packageName, filePath, expectedSHA256 string) (UploadResult, error) {
 	purpose = strings.TrimSpace(purpose)
 	packageName = strings.TrimSpace(packageName)
 	if !packageNamePattern.MatchString(packageName) {
@@ -287,7 +293,7 @@ func (c *Client) UploadFile(ctx context.Context, purpose, packageName, filePath 
 	if err != nil {
 		return UploadResult{}, err
 	}
-	if info.IsDir() || info.Size() <= 0 {
+	if !info.Mode().IsRegular() || info.Size() <= 0 {
 		return UploadResult{}, fmt.Errorf("upload file %s must be a non-empty regular file", filePath)
 	}
 
@@ -315,8 +321,21 @@ func (c *Client) UploadFile(ctx context.Context, purpose, packageName, filePath 
 		return UploadResult{}, fmt.Errorf("invalid upload purpose %q (use package, icon, or screenshot)", purpose)
 	}
 
-	sumHex, err := fileSHA256(filePath)
+	f, err := os.Open(filePath)
 	if err != nil {
+		return UploadResult{}, err
+	}
+	defer f.Close()
+
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return UploadResult{}, err
+	}
+	sumHex := hex.EncodeToString(h.Sum(nil))
+	if expectedSHA256 != "" && expectedSHA256 != sumHex {
+		return UploadResult{}, errors.New("installer changed after verification")
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return UploadResult{}, err
 	}
 
@@ -331,12 +350,6 @@ func (c *Client) UploadFile(ctx context.Context, purpose, packageName, filePath 
 	if err != nil {
 		return UploadResult{}, err
 	}
-
-	f, err := os.Open(filePath)
-	if err != nil {
-		return UploadResult{}, err
-	}
-	defer f.Close()
 
 	method := presign.UploadMethod
 	if method == "" {
@@ -377,19 +390,6 @@ func (c *Client) UploadFile(ctx context.Context, purpose, packageName, filePath 
 		out.FileID = presign.FileID
 	}
 	return out, nil
-}
-
-func fileSHA256(path string) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 // ValidateSubmission checks client-side constraints matching hmapp OpenAPI v1.1.0 before any network call.

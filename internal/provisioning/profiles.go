@@ -6,6 +6,7 @@ package provisioning
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -62,27 +63,14 @@ func FetchProfile(ctx context.Context, c ProfileClient, appID, id string, produc
 	if err != nil {
 		return result, err
 	}
-	cms, err := pkcs7.Parse(data)
-	if err != nil || len(cms.Signers) == 0 || cms.Verify() != nil {
-		return result, errors.New("invalid profile CMS signature")
+	doc, err := readSignedProfile(data)
+	if err != nil {
+		return result, err
 	}
-	var doc struct {
-		Type     string `json:"type"`
-		Validity struct {
-			Start int64 `json:"not-before"`
-			End   int64 `json:"not-after"`
-		}
-		Bundle struct {
-			AppID   string `json:"app-identifier"`
-			Name    string `json:"bundle-name"`
-			Release string `json:"distribution-certificate"`
-			Debug   string `json:"development-certificate"`
-		} `json:"bundle-info"`
-	}
-	now := time.Now().Unix()
-	if json.Unmarshal(cms.Content, &doc) != nil || doc.Bundle.AppID != appID || doc.Bundle.Name == "" || doc.Validity.Start > now || doc.Validity.End <= now {
+	if doc.Bundle.AppID != appID {
 		return result, errors.New("invalid signed profile identity or validity")
 	}
+	now := time.Now().Unix()
 	product, err := products.Match(requestedProduct, doc.Type, doc.Bundle.Name)
 	if err != nil {
 		return result, err
@@ -106,6 +94,34 @@ func FetchProfile(ctx context.Context, c ProfileClient, appID, id string, produc
 		SHA256:            fmt.Sprintf("%x", sha256.Sum256(data)),
 		Data:              data, embeddedCertificate: []byte(embedded),
 	}, nil
+}
+
+type profileDocument struct {
+	Distribution string `json:"app-distribution-type"`
+	Type         string `json:"type"`
+	Validity     struct {
+		Start int64 `json:"not-before"`
+		End   int64 `json:"not-after"`
+	}
+	Bundle struct {
+		AppID   string `json:"app-identifier"`
+		Name    string `json:"bundle-name"`
+		Release string `json:"distribution-certificate"`
+		Debug   string `json:"development-certificate"`
+	} `json:"bundle-info"`
+}
+
+func readSignedProfile(data []byte) (profileDocument, error) {
+	var doc profileDocument
+	cms, err := pkcs7.Parse(data)
+	if err != nil || len(cms.Signers) == 0 || cms.Verify() != nil {
+		return doc, errors.New("invalid profile CMS signature")
+	}
+	now := time.Now().Unix()
+	if json.Unmarshal(cms.Content, &doc) != nil || doc.Bundle.Name == "" || doc.Validity.Start > now || doc.Validity.End <= now {
+		return doc, errors.New("invalid signed profile identity or validity")
+	}
+	return doc, nil
 }
 
 func CheckProfileRequest(ctx context.Context, c operations.Caller, raw []byte) error {
@@ -149,4 +165,28 @@ func CheckProfileRequest(ctx context.Context, c operations.Caller, raw []byte) e
 		}
 	}
 	return nil
+}
+
+// DeveloperIDCertificate validates the signed local-install Profile without
+// looking up (or changing) the user's AppGallery signing defaults.
+func DeveloperIDCertificate(data []byte, bundle string) (*x509.Certificate, error) {
+	doc, err := readSignedProfile(data)
+	if err != nil {
+		return nil, err
+	}
+	if doc.Type != "release" || doc.Distribution != "developer_id" {
+		return nil, errors.New("local installation requires a Developer ID release Profile (developer_id)")
+	}
+	if doc.Bundle.Name != bundle {
+		return nil, errors.New("Developer ID Profile does not match bundleName")
+	}
+	cert, err := signing.Leaf([]byte(doc.Bundle.Release))
+	if err != nil {
+		return nil, errors.New("missing or invalid Developer ID distribution certificate")
+	}
+	now := time.Now()
+	if now.Before(cert.NotBefore) || !now.Before(cert.NotAfter) {
+		return nil, errors.New("Developer ID certificate outside validity period")
+	}
+	return cert, nil
 }

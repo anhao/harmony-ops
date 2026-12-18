@@ -1,6 +1,6 @@
 ---
 name: harmony-ops
-description: 华为应用市场（AppGallery/AGC）鸿蒙应用与元服务的上架运营。用户要配置华为开发者凭证、查上架版本与审核状态、发版传包、提审、撤审、下架或处理审核被拒、看下载量与日活报表、准备签名证书与 Profile、做内测分发、改商店文案封面与资质隐私政策、配置元服务域名、查评论评分与崩溃卡顿指标、管理内购商品或游戏资源包时使用，提到 AGC、HarmonyOS 应用市场运营也适用。不负责编写鸿蒙应用代码与界面开发。
+description: 华为应用市场（AppGallery/AGC）鸿蒙应用与元服务的上架运营，以及鸿蒙 PC 本地打包、Developer ID 签名检查与侧载安装。用户要配置华为开发者凭证、查上架版本与审核状态、发版传包、提审、撤审、下架或处理审核被拒、看下载量与日活报表、准备签名证书与 Profile、做内测分发、改商店文案封面与资质隐私政策、配置元服务域名、查评论评分与崩溃卡顿指标、管理内购商品或游戏资源包时使用，提到 AGC、HarmonyOS 应用市场运营也适用。不负责编写鸿蒙应用代码与界面开发。
 ---
 
 在目标应用的工程目录执行 `harmony-ops`。从用户的请求确定应用、动作和范围。首次进入工程或环境不明时，先跑只读的 `harmony-ops doctor` 一次摸清工程框架（支持原生 ArkTS、Flutter `ohos/`、React Native `harmony/`、uni-app `manifest.json`/`harmony-configs/`，自定义子目录可用 `config set harmony-dir <subdir>`）、包名、默认 `app-id`、凭证及证书/Profile 有效期；拿到应用 ID 后可用 `harmony-ops config set app-id <ID>` 绑定当前工程，后续命令可免传 `--app-id`。能从工程、现有配置或只读查询取得的包名、App ID、版本和包 ID，自行取得；多个目标都符合时，再请用户选择。标识符保留原始字符串精度。
@@ -20,6 +20,7 @@ description: 华为应用市场（AppGallery/AGC）鸿蒙应用与元服务的�
 | 生产证书与签名 Profile | `cert list|ensure|set-default`、`provision profiles|profile-fetch|acl-*` |
 | 传包编译、预传复用、商店文案/封面/资质/隐私/年龄分级 | `upload file [--bind-package] [--reuse-staged]`、`upload list|bind|prune`、`app update|language-update|file-update|privacy-create|pac-init|pac-check|age-rating|required-qualifications` |
 | 评论质量、内测、域名、商品、游戏 | `comments list|ratings|show|reply`、`reports crash-trend|upload-symbols`、`testing`、`domain`、`products`、`assets`、`game`（见[专项操作](references/operations.md)） |
+| 鸿蒙 PC 本地打包与安装（侧载） | [`sideload check → build → install`](references/sideload.md)，已有包直接验签并引导安装。使用 Developer ID，用户在 PC 确认前保持待安装状态，不自动提审或投稿。 |
 | 第三方社区：鸿蒙 PC 开源站（`hmapp.atomgit.com`） | **仅在用户明确指定 `hmapp`/鸿蒙 PC 开源侧载站时使用**（非华为官方 AGC）：`hmapp login|whoami|apps|licenses|submit|submissions|status|withdraw|comments`（见[hmapp 社区渠道](references/hmapp.md)） |
 
 ## 按请求选择操作

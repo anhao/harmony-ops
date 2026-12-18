@@ -12,14 +12,16 @@
 
 ## 投稿与更新工作流
 
-`hmapp` 只收录具备**公开代码仓库**与**开源许可证**的**鸿蒙 PC `.app` 应用**，安装包/图标/截图统一走站内直传，不接受外部下载地址。若本地尚未产出 `.app` 或缺少鸿蒙 PC 运行截图，**推荐**（非强制）配合 [`devecocli`](https://atomgit.com/openharmony-sig/deveco-cli)（`devecocli build` 构建、真机/模拟器 `devecocli ui screenshot` 截屏）或 DevEco Studio 准备素材后再提交。
+`hmapp` 只收录具备**公开代码仓库**与**开源许可证**的**鸿蒙 PC `.app` 应用**，安装包/图标/截图统一走站内直传，不接受外部下载地址。若缺安装包，先按[本地安装指南](sideload.md)用 `sideload check` 和 `sideload build` 准备 Developer ID 安装包。运行截图可用 [devecocli](https://atomgit.com/openharmony-sig/deveco-cli) 的 `ui screenshot` 或 DevEco Studio 获取。
+
+投稿时建议加 `--sideload` 配合本地 `--file`，在联网前验签并从主应用读取包名和版本。显式提供的 `--package` 或 `--version` 必须与包内一致。多产品工程查询时使用 `--package` 指定安装包内的包名。复用站内文件 ID 或仅更新文案时省略 `--sideload`。
 
 1. **查询现状与模式**：`harmony-ops hmapp apps --from-project`（或 `--package com.example.app`），接口返回 `submission_mode`（`create` 新收录 或 `update` 更新已收录应用）。
 2. **查合法许可证 ID**：`harmony-ops hmapp licenses`（或离线 `harmony-ops hmapp licenses --offline`）。
 3. **预检（强烈建议先跑）**：
    ```sh
-   harmony-ops hmapp submit \
-     --name "应用名" --developer "开发者" --version "1.0.0" \
+   harmony-ops hmapp submit --sideload \
+     --name "应用名" --developer "开发者" \
      --description "10~2000字应用介绍..." \
      --repo-url "https://atomgit.com/owner/repo" --license "Apache-2.0" \
      --file build/release.app --icon icon.png --screenshot shot1.png \

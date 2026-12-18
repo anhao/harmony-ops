@@ -11,12 +11,13 @@
 - “应用审核被拒了，帮我查一下版本状态和未处理的问题工单。”
 - “检查一下当前版本能不能提审。”
 - “替我准备这个项目的发布证书和 Profile。”
+- “检查鸿蒙 PC 的 Developer ID 签名，打一个可侧载的安装包。”
 
 > 首次配置华为凭证可参考 [新手配置指南](docs/first-use.md)（含 Service Account 与 API Client 创建入口、文件导入和首次只读验证）。
 
 ## 核心功能一览
 
-覆盖 **16 个命令组、140+ 子命令**，所有业务命令统一输出 JSON（stdout）与结构化错误（stderr），便于 AI 与脚本可靠调用。
+覆盖 **18 个命令组、140+ 子命令**，所有业务命令统一输出 JSON（stdout）与结构化错误（stderr），便于 AI 与脚本可靠调用。
 
 ### 发版与核心运营
 
@@ -26,6 +27,7 @@
 | **应用与商店资料** | `app` | 列出应用（`list`）、包名查 App ID（`resolve`）、快捷建应用（`create`）、**内置华为官方分类 ID 查询**（`categories`）、基础资料与文案截图、**免浏览器创建并绑定托管隐私政策**（`privacy-create`）、**`pac.json5` 隐私清单生成与离线校验**（`pac-init` / `pac-check`）、**免浏览器年龄分级**（`age-rating`，内置 41 题中文应用问卷）、按标签查资质（`required-qualifications --tag-id`）、**审拒问题工单**（`issues`）、预约/分阶段、撤审、下架 | Service Account / API Client（年龄分级仅 API Client） |
 | **版本状态与提审** | `release` | 查各版本状态（`status`）、**只读提审前检查**（`check`）、校验后安全提交商用审核（`submit`，支持预约与分阶段） | Service Account / API Client |
 | **传包与素材上传** | `upload` | 上传商用 `.app` 包/测试包/商店素材；`upload file` 预传自动暂存记录（`upload list` / `upload prune`）；`upload bind` 与 `upload file --bind-package`（支持 `--reuse-staged` 防重传）复用 `objectId` 关联版本并轮询编译结果 | Service Account / API Client |
+| **[鸿蒙 PC 本地安装（侧载）](skills/harmony-ops/references/sideload.md)** | `sideload` | 检查 `2in1`、`installerMode` 和 Developer ID 证书与 Profile（`check`），调用 Hvigor 打包并验签（`build`），验签后可复制到共享目录并引导用户在 PC 确认安装（`install`） | 本地签名材料与 DevEco SDK，无需 AGC 接口凭证 |
 | **发布证书管理** | `cert` | 查询发布证书（`list`）、**防重复创建与公钥复用**（`ensure`）、设置项目/全局默认生产证书（`set-default`） | Service Account / API Client |
 | **Profile 与设备/ACL** | `provision` | 查询/申请/删除 Profile、**验签下载并校验工程包名生成构建清单**（`profile-fetch`）、调试设备管理、受限 ACL 申请与跟踪、证书指纹管理 | Service Account / API Client |
 | **报表与运行质量** | `reports` | **下载/用户/安装失败/元服务分发报表**（`read`，UTC 自动分窗、支持 `--compare` 同比与 CSV/Excel 导出）；崩溃/冻屏/内存泄漏趋势；**APMS 符号表上传与断点续通知**（`upload-symbols` / `resume-symbols`） | 分发报表：SA / API Client；质量与符号表：API Client |
@@ -40,6 +42,19 @@
 | **内购商品与促销** | `products` | 商品图片上传、单条/批量创建与更新、提交审核、激活/去激活、订阅分组与等级、促销活动上下线（22 个子命令） | API Client / OAuth Client |
 | **后台资源包** | `assets` | 资源包版本管理、**申请/上传/确认一体化传包**（`upload-file`）、文件列表与发布 | API Client |
 | **游戏在玩与商城** | `game` | 同步游戏图片/视频资源（`sync-resources`）；启动本地验签回调网关（`serve`）对接华为在玩查询与道具商城下单 | API Client + 游戏签名私钥 |
+
+### 鸿蒙 PC 本地打包与安装
+
+在支持本地安装的 PC 产品上配置 Developer ID 签名和 `buildOption.packOptions.installerMode: true`，确保入口模块的 `deviceTypes` 包含 `2in1`。下面以名为 `pc` 的产品为例。参考[开发、签名与安装指南](skills/harmony-ops/references/sideload.md)准备 Hvigor、Java 和 SDK。
+
+```sh
+harmony-ops sideload check --product pc
+harmony-ops sideload build --product pc
+# 将 --file 替换为上一步 JSON 中的 file，也可直接检查已有的本地安装包
+harmony-ops sideload install --file "/path/to/demo.app"
+```
+
+可以加 `--to <已有目录>` 将验签后的包复制到移动存储或共享目录。`awaiting_user_install` 表示待用户在鸿蒙 PC 双击安装包并确认。若希望将开源应用收录到 [hmapp.atomgit.com](https://hmapp.atomgit.com)，可在[投稿命令](skills/harmony-ops/references/hmapp.md)中加 `--sideload`，从验签后的安装包读取包名和版本。
 
 ### 第三方社区渠道（非华为官方 AppGallery）
 
