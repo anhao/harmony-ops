@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/smallstep/pkcs7"
@@ -25,6 +26,7 @@ type ProfileArtifact struct {
 	AppID               string    `json:"appId"`
 	Bundle              string    `json:"bundleName"`
 	Type                string    `json:"profileType"`
+	DistributionType    string    `json:"distributionType,omitempty"`
 	Product             string    `json:"product"`
 	CertID              string    `json:"certId,omitempty"`
 	ExpiresAt           time.Time `json:"expiresAt"`
@@ -88,7 +90,7 @@ func FetchProfile(ctx context.Context, c ProfileClient, appID, id string, produc
 	}
 	expires := min(time.Unix(doc.Validity.End, 0).UnixMilli(), p.ExpireTime, cert.NotAfter.UnixMilli())
 	return ProfileArtifact{
-		ID: id, AppID: appID, Bundle: doc.Bundle.Name, Type: doc.Type, Product: product,
+		ID: id, AppID: appID, Bundle: doc.Bundle.Name, Type: doc.Type, DistributionType: doc.Distribution, Product: product,
 		CertID: p.CertID, ExpiresAt: time.UnixMilli(expires).UTC(),
 		CertificateSHA256: fmt.Sprintf("%x", sha256.Sum256(cert.Raw)),
 		SHA256:            fmt.Sprintf("%x", sha256.Sum256(data)),
@@ -124,6 +126,23 @@ func readSignedProfile(data []byte) (profileDocument, error) {
 	return doc, nil
 }
 
+func ParseProvisionKind(kind string) (int, error) {
+	switch strings.ToLower(strings.TrimSpace(kind)) {
+	case "debug", "1":
+		return ProvisionTypeDebug, nil
+	case "release", "2":
+		return ProvisionTypeRelease, nil
+	case "in-house", "inhouse", "3":
+		return ProvisionTypeInHouse, nil
+	case "specific-device", "specific_device", "device", "6":
+		return ProvisionTypeSpecificDevice, nil
+	case "developer-id", "developer_id", "devid", "9":
+		return ProvisionTypeDeveloperID, nil
+	default:
+		return 0, fmt.Errorf("unsupported provision type %q (supported: debug, release, in-house, specific-device, developer-id)", kind)
+	}
+}
+
 func CheckProfileRequest(ctx context.Context, c operations.Caller, raw []byte) error {
 	var p struct {
 		AppID, CertID, ProvisionName string
@@ -134,9 +153,9 @@ func CheckProfileRequest(ctx context.Context, c operations.Caller, raw []byte) e
 		return errors.New("provide appId, certId, provisionName and provisionType")
 	}
 	switch p.ProvisionType {
-	case 1, 2, 3, 6:
+	case ProvisionTypeDebug, ProvisionTypeRelease, ProvisionTypeInHouse, ProvisionTypeSpecificDevice, ProvisionTypeDeveloperID:
 	default:
-		return errors.New("invalid provisionType")
+		return errors.New("invalid provisionType (supported: 1=debug, 2=release, 3=in-house, 6=specific-device, 9=developer-id)")
 	}
 	if len(p.ACLPermissionList) == 0 {
 		return nil

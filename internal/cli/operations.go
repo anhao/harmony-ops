@@ -97,6 +97,12 @@ func addOperations(root *cobra.Command) {
 			group.AddCommand(cmd)
 			continue
 		}
+		if op.Group == "provision" && op.Name == "profile-create" {
+			cmd := profileCreateCommand(op)
+			cmd.GroupID = subGroupWorkflow
+			group.AddCommand(cmd)
+			continue
+		}
 		if op.Group == "comments" {
 			switch op.Name {
 			case "list", "ratings":
@@ -145,14 +151,21 @@ func addOperations(root *cobra.Command) {
 			if err != nil {
 				return err
 			}
+			var reqCertType int
 			if op.Group == "provision" && op.Name == "cert-create" {
 				var b struct{ CertType int }
 				if json.Unmarshal(body, &b) != nil || b.CertType == 0 {
-					return errors.New("provide a valid certType")
+					return errors.New("provide a valid certType (1=debug, 3=in-house, 4=binary, 6=developer-id; use 'cert ensure' for release=2 or recommended reuse)")
 				}
-				if b.CertType == 2 {
+				if b.CertType == provisioning.CertTypeRelease {
 					return errors.New("use cert ensure to reuse or create the first release certificate")
 				}
+				reqCertType = b.CertType
+			}
+			if op.Group == "provision" && op.Name == "cert-list" {
+				var b struct{ CertType int }
+				_ = json.Unmarshal(body, &b)
+				reqCertType = b.CertType
 			}
 			if op.Group == "provision" && op.Name == "profile-create" {
 				if err = provisioning.CheckProfileRequest(cmd.Context(), client, body); err != nil {
@@ -168,6 +181,9 @@ func addOperations(root *cobra.Command) {
 				}
 			}
 			raw, err := op.Call(cmd.Context(), client, params, body)
+			if err != nil && op.Group == "provision" && (op.Name == "cert-create" || op.Name == "cert-list") && reqCertType == provisioning.CertTypeDeveloperID {
+				err = provisioning.FormatDeveloperIDError(err, "certificate")
+			}
 			if receipt != nil {
 				if len(raw) == 0 && err != nil {
 					closeErr := receipt.Close()
@@ -200,6 +216,16 @@ func addOperations(root *cobra.Command) {
 		}
 		if len(op.BodyFields) > 0 {
 			cmd.Long += "\nJSON body fields (! required by the reference): " + strings.Join(op.BodyFields, ", ")
+		}
+		if op.Group == "provision" && (op.Name == "cert-create" || op.Name == "cert-list") {
+			cmd.Long += "\n\ncertType enum values:\n" +
+				"  1 : Debug certificate (调试证书)\n" +
+				"  2 : Release certificate (发布证书; use 'harmony-ops cert ensure' for creation/reuse)\n" +
+				"  3 : In-House release certificate (企业内部发布证书)\n" +
+				"  4 : Binary certificate (二进制证书)\n" +
+				"  6 : Developer ID certificate (鸿蒙 PC 本地安装证书; recommended: 'harmony-ops cert ensure --type developer-id')\n" +
+				"      Note: Developer ID currently requires email whitelist approval via " + provisioning.DeveloperIDWhitelistEmail + ":\n" +
+				"      " + provisioning.DeveloperIDWhitelistDoc
 		}
 		if op.Group == "app" && op.Name == "update" {
 			cmd.Long += "\n\nCommon field enums (use 'harmony-ops app categories --query <keyword>' to look up official category & tag IDs):\n" +

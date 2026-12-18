@@ -39,18 +39,34 @@ func New() *cobra.Command {
 	}
 	root.MarkFlagsMutuallyExclusive("credentials", "api-client", "oauth-client")
 
-	cert := &cobra.Command{Use: "cert", Short: "List, safely reuse, or set default release signing certificates", GroupID: groupCore}
-	list := &cobra.Command{Use: "list", Short: "List release certificates as JSON (read-only)", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
-		client, err := clientFor(cmd, connectMethods)
-		if err != nil {
-			return err
-		}
-		certs, err := provisioning.ListReleaseCertificates(cmd.Context(), client)
-		if err != nil {
-			return err
-		}
-		return json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{"certificates": certs})
-	}}
+	cert := &cobra.Command{Use: "cert", Short: "List, safely reuse, or set default release and Developer ID signing certificates", GroupID: groupCore}
+	var listCertKind string
+	list := &cobra.Command{
+		Use:   "list",
+		Short: "List release or Developer ID certificates as JSON (read-only)",
+		Long: "List signing certificates via Connect API (read-only).\n\n" +
+			"Supported --type values:\n" +
+			"  release       AppGallery release certificates (certType=2, default)\n" +
+			"  developer-id  HarmonyOS PC local-install Developer ID certificates (certType=6;\n" +
+			"                currently requires email whitelist approval: " + provisioning.DeveloperIDWhitelistDoc + ")",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			certType, err := provisioning.ParseCertKind(listCertKind)
+			if err != nil {
+				return err
+			}
+			client, err := clientFor(cmd, connectMethods)
+			if err != nil {
+				return err
+			}
+			certs, err := provisioning.ListCertificates(cmd.Context(), client, certType)
+			if err != nil {
+				return err
+			}
+			return json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{"certificates": certs})
+		},
+	}
+	list.Flags().StringVar(&listCertKind, "type", "release", "certificate type: release (certType=2) or developer-id (certType=6)")
 	cert.AddCommand(list, ensureCommand(), setDefaultCertificateCommand())
 
 	doc := doctorCommand()

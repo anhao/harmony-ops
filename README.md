@@ -28,8 +28,8 @@
 | **版本状态与提审** | `release` | 查各版本状态（`status`）、**只读提审前检查**（`check`）、校验后安全提交商用审核（`submit`，支持预约与分阶段） | Service Account / API Client |
 | **传包与素材上传** | `upload` | 上传商用 `.app` 包/测试包/商店素材；`upload file` 预传自动暂存记录（`upload list` / `upload prune`）；`upload bind` 与 `upload file --bind-package`（支持 `--reuse-staged` 防重传）复用 `objectId` 关联版本并轮询编译结果 | Service Account / API Client |
 | **[鸿蒙 PC 本地安装（侧载）](skills/harmony-ops/references/sideload.md)** | `sideload` | 检查 `2in1`、`installerMode` 和 Developer ID 证书与 Profile（`check`），调用 Hvigor 打包并验签（`build`），验签后可复制到共享目录并引导用户在 PC 确认安装（`install`） | 本地签名材料与 DevEco SDK，无需 AGC 接口凭证 |
-| **发布证书管理** | `cert` | 查询发布证书（`list`）、**防重复创建与公钥复用**（`ensure`）、设置项目/全局默认生产证书（`set-default`） | Service Account / API Client |
-| **Profile 与设备/ACL** | `provision` | 查询/申请/删除 Profile、**验签下载并校验工程包名生成构建清单**（`profile-fetch`）、调试设备管理、受限 ACL 申请与跟踪、证书指纹管理 | Service Account / API Client |
+| **证书管理** | `cert` | 查询发布证书 / **Developer ID 证书**（`list --type release|developer-id`）、**防重复创建与公钥复用**（`ensure --type release|developer-id`）、设置项目/全局默认生产证书（`set-default`） | Service Account / API Client |
+| **Profile 与设备/ACL** | `provision` | 查询/快捷申请/删除 Profile（含 **Developer ID 发布 Profile `provisionType=9`**）、**验签下载并校验工程包名生成构建清单**（`profile-fetch`，透出 `distributionType`）、调试设备管理、受限 ACL 申请与跟踪、证书指纹管理 | Service Account / API Client |
 | **报表与运行质量** | `reports` | **下载/用户/安装失败/元服务分发报表**（`read`，UTC 自动分窗、支持 `--compare` 同比与 CSV/Excel 导出）；崩溃/冻屏/内存泄漏趋势；**APMS 符号表上传与断点续通知**（`upload-symbols` / `resume-symbols`） | 分发报表：SA / API Client；质量与符号表：API Client |
 
 ### 商店、测试、元服务与游戏专项
@@ -47,7 +47,15 @@
 
 在支持本地安装的 PC 产品上配置 Developer ID 签名和 `buildOption.packOptions.installerMode: true`，确保入口模块的 `deviceTypes` 包含 `2in1`。下面以名为 `pc` 的产品为例。参考[开发、签名与安装指南](skills/harmony-ops/references/sideload.md)准备 Hvigor、Java 和 SDK。
 
+> 现阶段华为对 **Developer ID 证书（`certType: 6`）** 与 **Developer ID 发布 Profile（`provisionType: 9`）** 实行白名单准入，请先按[华为官方文档](https://developer.huawei.com/consumer/cn/doc/doccenter-getting-started/hdc-developerid-cert-0000002794640291)向 `agconnect@huawei.com` 发送邮件申请白名单。开通后可直接通过 CLI 申请与拉取：
+
 ```sh
+# 1. 申请或复用 Developer ID 证书与 Profile（已开通白名单后）
+harmony-ops cert ensure --type developer-id --csr devid.csr --name "MyPC_DevID"
+harmony-ops provision profile-create --name "MyPC_DevID_Profile" --type developer-id --cert-id <CERT_ID>
+harmony-ops provision profile-fetch --profile-id <PROFILE_ID> --product pc
+
+# 2. 本地验签打包与侧载安装检查
 harmony-ops sideload check --product pc
 harmony-ops sideload build --product pc
 # 将 --file 替换为上一步 JSON 中的 file，也可直接检查已有的本地安装包

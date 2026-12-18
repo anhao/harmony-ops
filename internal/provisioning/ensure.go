@@ -27,6 +27,7 @@ type CertificateAPI interface {
 }
 
 type EnsureOptions struct {
+	CertType         int
 	CSR              []byte
 	LocalCertificate []byte
 	Name             string
@@ -65,8 +66,10 @@ func signingIdentity(o EnsureOptions) (key []byte, exact []byte, err error) {
 	return csr.RawSubjectPublicKeyInfo, nil, nil
 }
 
+var errNoMatchingCertificate = errors.New("no valid matching certificate")
+
 // match examines remote certificate bytes, since certName is only a label.
-func match(ctx context.Context, api CertificateAPI, entries []certEntry, key, exact []byte, id string) (EnsuredCertificate, error) {
+func match(ctx context.Context, api CertificateAPI, entries []certEntry, key, exact []byte, id string, certType int) (EnsuredCertificate, error) {
 	var result EnsuredCertificate
 	now := time.Now()
 	for _, entry := range entries {
@@ -96,7 +99,7 @@ func match(ctx context.Context, api CertificateAPI, entries []certEntry, key, ex
 		result = EnsuredCertificate{Action: "reused", Certificate: entry.Certificate, SHA256: fmt.Sprintf("%x", sha256.Sum256(cert.Raw)), Artifact: data}
 	}
 	if result.Certificate.ID == "" {
-		return result, errors.New("no valid matching release certificate; check the signing identity, certificate ID and expiry")
+		return result, fmt.Errorf("%w: no valid matching %s certificate; check the signing identity, certificate ID and expiry", errNoMatchingCertificate, CertKindLabel(certType))
 	}
 	return result, nil
 }
@@ -111,7 +114,7 @@ func SelectReleaseCertificate(ctx context.Context, api CertificateAPI, id string
 	if err != nil {
 		return EnsuredCertificate{}, err
 	}
-	return match(ctx, api, entries, nil, nil, id)
+	return match(ctx, api, entries, nil, nil, id, CertTypeRelease)
 }
 
 func clearPending(path string) error {
@@ -122,10 +125,30 @@ func clearPending(path string) error {
 	return err
 }
 
+func isDefinitiveCertReject(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "204144856") || strings.Contains(msg, "no permission") || strings.Contains(msg, "203489281") || strings.Contains(msg, "invalid csr")
+}
+
 // Keep a persistent receipt until the issued identity is visible in the remote
 // list. An interrupted process leaves this receipt behind but releases the lock.
 func EnsureReleaseCertificate(ctx context.Context, api CertificateAPI, o EnsureOptions) (EnsuredCertificate, error) {
+	o.CertType = CertTypeRelease
+	return EnsureCertificate(ctx, api, o)
+}
+
+func EnsureCertificate(ctx context.Context, api CertificateAPI, o EnsureOptions) (EnsuredCertificate, error) {
 	var empty EnsuredCertificate
+	certType := o.CertType
+	if certType == 0 {
+		certType = CertTypeRelease
+	}
+	if certType != CertTypeRelease && certType != CertTypeDeveloperID {
+		return empty, fmt.Errorf("ensure only supports release (2) or developer-id (6) certificates, got %d", certType)
+	}
 	key, exact, err := signingIdentity(o)
 	if err != nil {
 		return empty, err
@@ -142,30 +165,35 @@ func EnsureReleaseCertificate(ctx context.Context, api CertificateAPI, o EnsureO
 		return empty, errors.New("could not acquire certificate lock")
 	}
 	defer lock.Unlock()
-	entries, err := releaseEntries(ctx, api)
+	entries, err := certEntries(ctx, api, certType)
 	if err != nil {
 		return empty, err
 	}
 	pending := o.StateBase + ".pending"
 	identity := fmt.Sprintf("%x", sha256.Sum256(key))
 	if len(entries) > 0 {
-		result, err := match(ctx, api, entries, key, exact, o.ID)
-		if err != nil {
-			return empty, err
-		}
-		receipt, err := os.ReadFile(pending)
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return empty, err
-		}
-		if string(receipt) == identity {
-			if err := clearPending(pending); err != nil {
-				return empty, err
+		result, err := match(ctx, api, entries, key, exact, o.ID, certType)
+		if err == nil {
+			receipt, rerr := os.ReadFile(pending)
+			if rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
+				return empty, rerr
 			}
+			if string(receipt) == identity {
+				if cerr := clearPending(pending); cerr != nil {
+					return empty, cerr
+				}
+			}
+			return result, nil
 		}
-		return result, nil
+		if certType == CertTypeRelease || !errors.Is(err, errNoMatchingCertificate) || o.ID != "" || len(o.CSR) == 0 {
+			return empty, err
+		}
+		if len(entries) >= MaxDeveloperIDCertificates {
+			return empty, fmt.Errorf("account already has %d Developer ID certificates (Huawei limit); reuse one with --cert-id or delete an unused certificate first", len(entries))
+		}
 	}
 	if o.ID != "" || len(o.CSR) == 0 {
-		return empty, errors.New("release certificate list is empty; a signing CSR is required to request a new certificate without --cert-id")
+		return empty, fmt.Errorf("%s certificate list is empty; a signing CSR is required to request a new certificate without --cert-id", CertKindLabel(certType))
 	}
 	if strings.TrimSpace(o.Name) == "" || utf8.RuneCountInString(o.Name) > 100 || len(o.CSR) > 2048 {
 		return empty, errors.New("creation requires a certificate name of 1–100 characters and a CSR of at most 2048 bytes")
@@ -189,17 +217,25 @@ func EnsureReleaseCertificate(ctx context.Context, api CertificateAPI, o EnsureO
 	var reply struct {
 		Info certEntry `json:"certInfo"`
 	}
-	err = api.Post(ctx, "/api/publish/v3/cert", map[string]any{"certType": release, "certName": o.Name, "csr": string(o.CSR)}, &reply)
+	err = api.Post(ctx, "/api/publish/v3/cert", map[string]any{"certType": certType, "certName": o.Name, "csr": string(o.CSR)}, &reply)
 	if err != nil {
+		if isDefinitiveCertReject(err) {
+			_ = clearPending(pending)
+			if certType == CertTypeDeveloperID {
+				return empty, FormatDeveloperIDError(err, "certificate")
+			}
+			return empty, err
+		}
 		return empty, fmt.Errorf("creation outcome unknown; rerun ensure to reconcile without resubmitting: %w", err)
 	}
-	if reply.Info.ID == "" || reply.Info.Type != release {
+	if reply.Info.ID == "" || reply.Info.Type != certType {
 		return empty, errors.New("incomplete creation response; rerun ensure to reconcile")
 	}
-	result, err := match(ctx, api, []certEntry{reply.Info}, key, nil, reply.Info.ID)
+	result, err := match(ctx, api, []certEntry{reply.Info}, key, nil, reply.Info.ID, certType)
 	if err != nil {
 		return empty, fmt.Errorf("created certificate requires reconciliation: %w", err)
 	}
+	_ = clearPending(pending)
 	result.Action = "created"
 	return result, nil
 }

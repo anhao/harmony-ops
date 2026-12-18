@@ -115,3 +115,96 @@ func TestSignedBundleAndBuildBinding(t *testing.T) {
 		}
 	}
 }
+
+func TestDeveloperIDProfileFetchIgnoresProductionDefault(t *testing.T) {
+	prodKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	devKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	end := now.Add(time.Hour)
+	prodTmpl := x509.Certificate{SerialNumber: big.NewInt(10), NotBefore: now.Add(-time.Hour), NotAfter: end}
+	prodDER, err := x509.CreateCertificate(rand.Reader, &prodTmpl, &prodTmpl, &prodKey.PublicKey, prodKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	devTmpl := x509.Certificate{SerialNumber: big.NewInt(11), NotBefore: now.Add(-time.Hour), NotAfter: end}
+	devDER, err := x509.CreateCertificate(rand.Reader, &devTmpl, &devTmpl, &devKey.PublicKey, devKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	devCert, err := x509.ParseCertificate(devDER)
+	if err != nil {
+		t.Fatal(err)
+	}
+	devPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: devDER})
+	doc := fmt.Sprintf(`{"type":"release","app-distribution-type":"developer_id","validity":{"not-before":%d,"not-after":%d},"bundle-info":{"app-identifier":"a","bundle-name":"com.example.pc","distribution-certificate":%q}}`, devTmpl.NotBefore.Unix(), end.Unix(), devPEM)
+	signed, err := pkcs7.NewSignedData([]byte(doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = signed.AddSigner(devCert, devKey, pkcs7.SignerInfoConfig{}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := signed.Finish()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := profileFixture{aclFixture(fmt.Sprintf(`{"ret":{"code":0},"provisionList":[{"id":"p-devid","appId":"a","certId":"cert-devid","expireTime":%d}]}`, end.UnixMilli())), data}
+	p, err := FetchProfile(t.Context(), f, "a", "p-devid", project.Products{"pc": "com.example.pc"}, "pc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.DistributionType != "developer_id" {
+		t.Fatalf("expected distributionType=developer_id, got %q", p.DistributionType)
+	}
+	store := config.Store{ProjectDir: filepath.Join(t.TempDir(), ".harmony-ops"), GlobalDir: filepath.Join(t.TempDir(), ".harmony-ops")}
+	// Configure an unrelated AppGallery production.cer — Developer ID profile fetch must NOT fail against it.
+	if _, err = store.Import(config.Global, "certificate", config.ProductionCertificate, prodDER, true); err != nil {
+		t.Fatal(err)
+	}
+	files, err := SaveProfileFiles(store, config.Project, p, "")
+	if err != nil {
+		t.Fatalf("Developer ID profile save unexpectedly failed with unrelated production.cer: %v", err)
+	}
+	raw, err := os.ReadFile(files.BindingPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var binding struct {
+		ProfileArtifact
+		CertPath string
+	}
+	if err = json.Unmarshal(raw, &binding); err != nil {
+		t.Fatal(err)
+	}
+	if binding.DistributionType != "developer_id" || binding.Product != "pc" {
+		t.Fatalf("unexpected binding metadata: %+v", binding)
+	}
+	// When <certId>.cer is saved by `cert ensure --type developer-id`, prefer that stored file (e.g., full chain).
+	if _, err = store.SaveCertificate(config.Project, "cert-devid", devDER); err != nil {
+		t.Fatal(err)
+	}
+	files2, err := SaveProfileFiles(store, config.Project, p, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw2, err := os.ReadFile(files2.BindingPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var binding2 struct {
+		CertPath string
+	}
+	if err = json.Unmarshal(raw2, &binding2); err != nil {
+		t.Fatal(err)
+	}
+	savedCert, err := os.ReadFile(filepath.Join(filepath.Dir(files2.BindingPath), binding2.CertPath))
+	if err != nil || !bytes.Equal(savedCert, devDER) {
+		t.Fatalf("expected Developer ID saved cert snapshot to match stored certId.cer, err=%v", err)
+	}
+}

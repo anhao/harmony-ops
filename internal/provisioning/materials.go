@@ -22,14 +22,32 @@ type ProfileFiles struct {
 
 // A configured .cer may include its issuing chain. Prefer that file for builds.
 // When only the Profile is available, retain its signed certificate verbatim.
+// Developer ID Profiles must not implicitly fall back to AppGallery's production.cer.
 func (p ProfileArtifact) buildCertificate(s config.Store, name string) ([]byte, string, error) {
-	if name != "" || p.Type == "release" {
+	if name != "" {
 		location, err := s.Resolve("certificate", name)
+		if err != nil {
+			return nil, "", err
+		}
+		data, err := os.ReadFile(location.Path)
+		return data, p.CertificateSHA256, err
+	}
+	if p.DistributionType == "developer_id" {
+		if p.CertID != "" {
+			if location, err := s.Resolve("certificate", p.CertID+".cer"); err == nil {
+				data, err := os.ReadFile(location.Path)
+				return data, p.CertificateSHA256, err
+			}
+		}
+		return p.embeddedCertificate, "embedded-" + p.CertificateSHA256, nil
+	}
+	if p.Type == "release" {
+		location, err := s.Resolve("certificate", "")
 		if err == nil {
 			data, err := os.ReadFile(location.Path)
 			return data, p.CertificateSHA256, err
 		}
-		if name != "" || !errors.Is(err, os.ErrNotExist) {
+		if !errors.Is(err, os.ErrNotExist) {
 			return nil, "", err
 		}
 	}
