@@ -97,11 +97,25 @@ type VerifyCheck struct {
 	Detail     string `json:"detail,omitempty"`
 }
 
+type ChannelCheck struct {
+	Channel          string     `json:"channel"`
+	Configured       bool       `json:"configured"`
+	Scope            string     `json:"scope,omitempty"`
+	Path             string     `json:"path,omitempty"`
+	BaseURL          string     `json:"base_url,omitempty"`
+	Username         string     `json:"username,omitempty"`
+	ExpiresAt        *time.Time `json:"expires_at,omitempty"`
+	RefreshExpiresAt *time.Time `json:"refresh_expires_at,omitempty"`
+	Status           string     `json:"status"`
+	Error            string     `json:"error,omitempty"`
+}
+
 type Report struct {
 	CLI         CLIInfo           `json:"cli"`
 	Project     ProjectReport     `json:"project"`
 	Credentials []CredentialCheck `json:"credentials"`
 	Signing     SigningReport     `json:"signing"`
+	Channels    []ChannelCheck    `json:"channels,omitempty"`
 	Skill       *skill.Report     `json:"skill,omitempty"`
 	Verify      []VerifyCheck     `json:"verify,omitempty"`
 	Warnings    []string          `json:"warnings"`

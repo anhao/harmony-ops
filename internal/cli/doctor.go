@@ -10,9 +10,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/spf13/cobra"
 
+	"harmony-ops/internal/channels/hmapp"
 	"harmony-ops/internal/config"
 	"harmony-ops/internal/doctor"
 	"harmony-ops/internal/provisioning"
@@ -73,6 +75,45 @@ func doctorCommand() *cobra.Command {
 				Executable: exe,
 				Creds:      creds,
 			})
+
+			// Optional third-party community channel check (silent when unused).
+			hmStore := hmapp.TokenStore{ProjectDir: store.ProjectDir, GlobalDir: store.GlobalDir}
+			if hmLoc, hmErr := hmStore.Resolve(); hmErr == nil {
+				exp := hmLoc.Session.ExpiresAt
+				refExp := hmLoc.Session.RefreshExpiresAt
+				status := "ok"
+				if !refExp.IsZero() && refExp.Before(time.Now().UTC()) {
+					status = "expired"
+				}
+				ch := doctor.ChannelCheck{
+					Channel:          "hmapp",
+					Configured:       true,
+					Scope:            string(hmLoc.Scope),
+					Path:             hmLoc.Path,
+					BaseURL:          hmLoc.Session.BaseURL,
+					Username:         hmLoc.Session.User.Username,
+					ExpiresAt:        &exp,
+					RefreshExpiresAt: &refExp,
+					Status:           status,
+				}
+				report.Channels = append(report.Channels, ch)
+				if verify {
+					hmClient := hmapp.NewClient("", hmStore)
+					if me, meErr := hmClient.Me(cmd.Context()); meErr != nil {
+						report.Verify = append(report.Verify, doctor.VerifyCheck{Credential: "hmapp", Check: "hmapp whoami", Status: "error", Detail: meErr.Error()})
+					} else {
+						report.Verify = append(report.Verify, doctor.VerifyCheck{Credential: "hmapp", Check: "hmapp whoami", Status: "ok", Detail: "user " + me.User.Username})
+					}
+				}
+			} else if !errors.Is(hmErr, fs.ErrNotExist) {
+				report.Channels = append(report.Channels, doctor.ChannelCheck{
+					Channel:    "hmapp",
+					Configured: false,
+					Status:     "error",
+					Error:      hmErr.Error(),
+				})
+				report.Warnings = append(report.Warnings, "hmapp token error: "+hmErr.Error())
+			}
 
 			if verify {
 				appID := explicitAppID

@@ -6,6 +6,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"harmony-ops/internal/channels/hmapp"
 	"net/url"
 	"strings"
 )
@@ -37,6 +38,10 @@ func scrub(v any) any {
 			x[i] = scrub(x[i])
 		}
 	case string:
+		redacted := hmapp.RedactSecrets(x)
+		if redacted != x {
+			return redacted
+		}
 		if u, err := url.Parse(x); err == nil && u.Host != "" && u.RawQuery != "" {
 			for k := range u.Query() {
 				lower := strings.ToLower(k)

@@ -3,7 +3,7 @@
 面向 AI Agent 与开发者的 **华为应用市场（AppGallery Connect / AGC）鸿蒙应用与元服务上架运营 CLI**，以单文件可执行程序分发，内置完整 AI Skill，无需安装 Go。
 
 - **多框架工程自动识别**：开箱兼容原生 ArkTS / DevEco（`AppScope/app.json5`）、Flutter（`ohos/`）、React Native（`harmony/`）、uni-app（`manifest.json` / `harmony-configs/`）及自定义多仓库子目录。
-- **分工清晰**：专注 AGC 上架与运营（凭证、签名证书/Profile、传包编译、提审与审拒排查、数据报表、评论质量、内测、域名、内购商品与游戏回调）；代码编写、UI 调试与本地 `.app` 编译交给 DevEco Studio / `devecocli` / 对应框架工具。
+- **分工清晰**：专注 AGC 上架与运营（凭证、签名证书/Profile、传包编译、提审与审拒排查、数据报表、评论质量、内测、域名、内购商品与游戏回调）以及社区渠道分发；代码编写、UI 调试、本地 `.app` 编译与运行截屏**推荐**配合 [`devecocli`](https://atomgit.com/openharmony-sig/deveco-cli)（非强制，同样兼容 DevEco Studio 及对应框架构建工具）。
 
 安装完成后，在你的应用工程目录打开 AI 会话，可以直接说：
 - “带我配置华为凭证，先体检一下当前工程，看看我有哪些应用。”
@@ -40,6 +40,12 @@
 | **内购商品与促销** | `products` | 商品图片上传、单条/批量创建与更新、提交审核、激活/去激活、订阅分组与等级、促销活动上下线（22 个子命令） | API Client / OAuth Client |
 | **后台资源包** | `assets` | 资源包版本管理、**申请/上传/确认一体化传包**（`upload-file`）、文件列表与发布 | API Client |
 | **游戏在玩与商城** | `game` | 同步游戏图片/视频资源（`sync-resources`）；启动本地验签回调网关（`serve`）对接华为在玩查询与道具商城下单 | API Client + 游戏签名私钥 |
+
+### 第三方社区渠道（非华为官方 AppGallery）
+
+| 功能模块 | 命令组 | 核心能力 | 鉴权凭证 |
+|---|---|---|---|
+| **鸿蒙 PC 开源软件索引** | `hmapp` | 对接社区站点 [hmapp.atomgit.com](https://hmapp.atomgit.com) OpenAPI v1：浏览器设备码免密登录（`login`/`logout`/`whoami`）、应用与许可证查询（`apps`/`app`/`licenses`）、站内传 `.app`/图标/截图并自动判定新建或更新投稿（`submit`，支持 `--dry-run`）、查审核结果与撤回（`submissions`/`status`/`withdraw`）、社区评论查询与回复（`comments`） | 独立 AtomGit 设备码 OAuth Token（存于 `.harmony-ops/channels/hmapp/`，与华为官方凭证完全隔离） |
 
 ### 本地配置与维护
 

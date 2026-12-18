@@ -13,9 +13,10 @@ import (
 )
 
 const (
-	groupCore   = "core"
-	groupDomain = "domain"
-	groupSetup  = "setup"
+	groupCore      = "core"
+	groupDomain    = "domain"
+	groupCommunity = "community"
+	groupSetup     = "setup"
 )
 
 func New() *cobra.Command {
@@ -29,6 +30,7 @@ func New() *cobra.Command {
 	root.AddGroup(
 		&cobra.Group{ID: groupCore, Title: "Core Workflows:"},
 		&cobra.Group{ID: groupDomain, Title: "Store, Testing & Game Operations:"},
+		&cobra.Group{ID: groupCommunity, Title: "Community & Third-Party Channels:"},
 		&cobra.Group{ID: groupSetup, Title: "Setup & Maintenance:"},
 	)
 
@@ -66,7 +68,7 @@ func New() *cobra.Command {
 	upg := upgradeCommand()
 	upg.GroupID = groupSetup
 
-	root.AddCommand(doc, rel, cert, game, cfg, sk, upg)
+	root.AddCommand(doc, rel, cert, game, hmappGroup(), cfg, sk, upg)
 	addOperations(root)
 	return root
 }
