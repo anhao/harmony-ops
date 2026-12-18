@@ -15,6 +15,7 @@ import (
 	"harmony-ops/internal/channels/hmapp"
 	"harmony-ops/internal/config"
 	"harmony-ops/internal/project"
+	"harmony-ops/internal/sideload"
 )
 
 func hmappGroup() *cobra.Command {
@@ -295,7 +296,8 @@ func hmappSubmitCommand(newClient func() (*hmapp.Client, error)) *cobra.Command 
 	var mode, name, pkgName, developer, version, description, repoURL, license, homepage, contact string
 	var pkgFile, pkgFileID, iconFile, iconFileID string
 	var screenshotFiles, screenshotFileIDs []string
-	var confirmRights, dryRun bool
+	var confirmRights, dryRun, localInstaller bool
+	var jar string
 
 	cmd := &cobra.Command{
 		Use:   "submit",
@@ -319,6 +321,22 @@ func hmappSubmitCommand(newClient func() (*hmapp.Client, error)) *cobra.Command 
 			}
 			if len(screenshotFiles)+len(screenshotFileIDs) > 5 {
 				return errors.New("at most 5 screenshots are allowed")
+			}
+
+			if cmd.Flags().Changed("sign-tool") && !localInstaller {
+				return errors.New("--sign-tool requires --sideload")
+			}
+			var verifiedSHA256 string
+			if localInstaller {
+				pkg, err := sideload.Verify(cmd.Context(), pkgFile, jar)
+				if err != nil {
+					return err
+				}
+				if (pkgName != "" && pkgName != pkg.BundleName) || (version != "" && version != pkg.VersionName) {
+					return errors.New("--package or --version differs from the verified local installer")
+				}
+				pkgName, version = pkg.BundleName, pkg.VersionName
+				verifiedSHA256 = pkg.SHA256
 			}
 
 			if strings.TrimSpace(pkgName) == "" {
@@ -423,7 +441,7 @@ func hmappSubmitCommand(newClient func() (*hmapp.Client, error)) *cobra.Command 
 			}
 
 			if pkgFile != "" {
-				up, upErr := client.UploadFile(cmd.Context(), "package", req.PackageName, pkgFile)
+				up, upErr := client.UploadFileWithSHA256(cmd.Context(), "package", req.PackageName, pkgFile, verifiedSHA256)
 				if upErr != nil {
 					return fmt.Errorf("upload package failed: %w", upErr)
 				}
@@ -468,6 +486,8 @@ func hmappSubmitCommand(newClient func() (*hmapp.Client, error)) *cobra.Command 
 	f.StringVar(&homepage, "homepage", "", "optional project homepage URL (<=500 chars)")
 	f.StringVar(&contact, "contact", "", "optional private contact info for correction notices (<=120 chars)")
 	f.StringVar(&pkgFile, "file", "", "local .app package file to upload")
+	f.BoolVar(&localInstaller, "sideload", false, "verify Developer ID --file and use its bundleName and versionName before submission")
+	signToolFlag(cmd, &jar)
 	f.StringVar(&pkgFileID, "package-file-id", "", "pre-uploaded package file_id (alternative to --file)")
 	f.StringVar(&iconFile, "icon", "", "local icon image file to upload (png/jpg/jpeg/webp, <=2MB)")
 	f.StringVar(&iconFileID, "icon-file-id", "", "pre-uploaded icon file_id (alternative to --icon)")
