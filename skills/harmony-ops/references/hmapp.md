@@ -12,7 +12,7 @@
 
 ## 投稿与更新工作流
 
-`hmapp` 只收录具备**公开代码仓库**与**开源许可证**的**鸿蒙 PC `.app` 应用**，安装包/图标/截图统一走站内直传，不接受外部下载地址。若本地尚未产出 `.app` 或缺少鸿蒙 PC 运行截图，**推荐**（非强制）配合 [`devecocli`](https://atomgit.com/openharmony-sig/deveco-cli)（`devecocli build` 构建、真机/模拟器 `devecocli ui screenshot` 截屏）或 DevEco Studio 准备素材后再提交。
+`hmapp` 只收录具备**公开代码仓库**与**开源许可证**的**鸿蒙 PC `.app` 应用**，安装包/图标/截图统一走站内直传，不接受外部下载地址。
 
 1. **查询现状与模式**：`harmony-ops hmapp apps --from-project`（或 `--package com.example.app`），接口返回 `submission_mode`（`create` 新收录 或 `update` 更新已收录应用）。
 2. **查合法许可证 ID**：`harmony-ops hmapp licenses`（或离线 `harmony-ops hmapp licenses --offline`）。
