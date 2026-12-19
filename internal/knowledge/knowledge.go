@@ -26,7 +26,11 @@ const (
 	LLMsIndexURL = "https://developer.huawei.com/config/llms.txt"
 )
 
-var httpClient = &http.Client{Timeout: 60 * time.Second}
+var (
+	httpClient   = &http.Client{Timeout: 60 * time.Second}
+	mcpURL       = MCPURL
+	llmsIndexURL = LLMsIndexURL
+)
 
 // SearchHit is one matched document fragment.
 type SearchHit struct {
@@ -61,7 +65,7 @@ func Call(ctx context.Context, tool string, arguments map[string]any) (json.RawM
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, MCPURL, bytes.NewReader(payload))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, mcpURL, bytes.NewReader(payload))
 	if err != nil {
 		return nil, err
 	}
@@ -185,7 +189,7 @@ type LLMsIndexEntry struct {
 // LLMsIndex fetches and parses the primary llms.txt index. Lines follow the
 // llms.txt Markdown convention: "- [Title](url): description" under "### section".
 func LLMsIndex(ctx context.Context) ([]LLMsIndexEntry, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, LLMsIndexURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, llmsIndexURL, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -203,6 +207,7 @@ func LLMsIndex(ctx context.Context) ([]LLMsIndexEntry, error) {
 	}
 	var entries []LLMsIndexEntry
 	for _, line := range strings.Split(string(body), "\n") {
+		line = strings.TrimSpace(line)
 		if !strings.HasPrefix(line, "- [") {
 			continue
 		}
@@ -210,10 +215,18 @@ func LLMsIndex(ctx context.Context) ([]LLMsIndexEntry, error) {
 		if !ok {
 			continue
 		}
-		url, desc, _ := strings.Cut(rest, "):")
-		entry := LLMsIndexEntry{Title: title, URL: strings.TrimSpace(url)}
-		entry.Description = strings.TrimSpace(strings.TrimPrefix(desc, ": "))
-		entries = append(entries, entry)
+		rawURL, desc, ok := strings.Cut(rest, ")")
+		if !ok {
+			continue
+		}
+		entry := LLMsIndexEntry{
+			Title:       strings.TrimSpace(title),
+			URL:         strings.TrimSpace(rawURL),
+			Description: strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(desc), ":")),
+		}
+		if entry.URL != "" {
+			entries = append(entries, entry)
+		}
 	}
 	if len(entries) == 0 {
 		return nil, errors.New("llms.txt index: no secondary index entries found")

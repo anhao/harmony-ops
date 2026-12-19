@@ -61,11 +61,15 @@ func knowledgeCommand() *cobra.Command {
 		Short: "List the official llms.txt documentation index for AI tools",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			format := strings.ToLower(strings.TrimSpace(indexFormat))
+			if format != "json" && format != "text" {
+				return fmt.Errorf("unsupported --format %q (supported: json, text)", indexFormat)
+			}
 			entries, err := knowledge.LLMsIndex(cmd.Context())
 			if err != nil {
 				return err
 			}
-			if strings.EqualFold(indexFormat, "text") {
+			if format == "text" {
 				for _, e := range entries {
 					line := "- " + e.Title + ": " + e.URL
 					if e.Description != "" {
@@ -89,20 +93,23 @@ func knowledgeCommand() *cobra.Command {
 		Short: "Print a ready-to-use Knowledge MCP configuration for AI clients",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if strings.EqualFold(configFormat, "toml") {
-				_, err := fmt.Fprintf(cmd.OutOrStdout(), `[mcp_servers.%s]
-url = %q
-`, "harmonyos_developer_knowledge", knowledge.MCPURL)
+			format := strings.ToLower(strings.TrimSpace(configFormat))
+			switch format {
+			case "toml":
+				_, err := fmt.Fprintf(cmd.OutOrStdout(), "[mcp_servers.%s]\nurl = %q\n", "harmonyos_developer_knowledge", knowledge.MCPURL)
 				return err
-			}
-			return json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{
-				"mcpServers": map[string]any{
-					"harmonyos_developer_knowledge": map[string]any{
-						"url":  knowledge.MCPURL,
-						"type": "http",
+			case "json":
+				return json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{
+					"mcpServers": map[string]any{
+						"harmonyos_developer_knowledge": map[string]any{
+							"url":  knowledge.MCPURL,
+							"type": "http",
+						},
 					},
-				},
-			})
+				})
+			default:
+				return fmt.Errorf("unsupported --format %q (supported: json, toml)", configFormat)
+			}
 		},
 	}
 	mcpConfig.Flags().StringVar(&configFormat, "format", "json", "output format: json (mcpServers) or toml (codex)")
