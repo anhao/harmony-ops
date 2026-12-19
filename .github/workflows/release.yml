@@ -181,12 +181,14 @@ jobs:
           ATOMGIT_URL="https://oauth2:${ATOMGIT_TOKEN}@atomgit.com/qq_15502821/harmony-ops.git"
           if [ "${SYNC_ONLY}" = "true" ]; then
             git push "${ATOMGIT_URL}" "refs/heads/main:refs/heads/main"
-            if ! git ls-remote --exit-code --tags "${ATOMGIT_URL}" "refs/tags/${TAG}" >/dev/null 2>&1; then
-              git push "${ATOMGIT_URL}" "refs/tags/${TAG}:refs/tags/${TAG}"
-            fi
           else
-            git push "${ATOMGIT_URL}" \
-              "HEAD:refs/heads/main" \
-              "HEAD:refs/tags/${TAG}"
+            git push "${ATOMGIT_URL}" "HEAD:refs/heads/main"
+          fi
+          if ! git ls-remote --exit-code --tags "${ATOMGIT_URL}" "refs/tags/${TAG}" >/dev/null 2>&1; then
+            if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+              git push "${ATOMGIT_URL}" "refs/tags/${TAG}:refs/tags/${TAG}"
+            else
+              git push "${ATOMGIT_URL}" "HEAD:refs/tags/${TAG}"
+            fi
           fi
           python3 scripts/sync_atomgit_release.py "${TAG}" "dist/${TAG}"
