@@ -103,6 +103,24 @@ func addOperations(root *cobra.Command) {
 			group.AddCommand(cmd)
 			continue
 		}
+		if op.Group == "provision" {
+			var aclCmd *cobra.Command
+			switch op.Name {
+			case "acl-eligible":
+				aclCmd = aclEligibleCommand(op)
+			case "acl-apply":
+				aclCmd = aclApplyCommand(op)
+			case "acl-status":
+				aclCmd = aclStatusCommand(op)
+			case "acl-approved":
+				aclCmd = aclApprovedCommand(op)
+			}
+			if aclCmd != nil {
+				aclCmd.GroupID = subGroupWorkflow
+				group.AddCommand(aclCmd)
+				continue
+			}
+		}
 		if op.Group == "comments" {
 			switch op.Name {
 			case "list", "ratings":
