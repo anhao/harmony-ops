@@ -83,8 +83,10 @@ func New() *cobra.Command {
 	sk.GroupID = groupSetup
 	upg := upgradeCommand()
 	upg.GroupID = groupSetup
+	kb := knowledgeCommand()
+	kb.GroupID = groupSetup
 
-	root.AddCommand(doc, rel, cert, sideloadGroup(), game, hmappGroup(), cfg, sk, upg)
+	root.AddCommand(doc, rel, cert, sideloadGroup(), game, hmappGroup(), cfg, sk, upg, kb)
 	addOperations(root)
 	return root
 }
