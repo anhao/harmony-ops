@@ -75,7 +75,7 @@ harmony-ops sideload install --file "/path/to/demo.app"
 | 功能模块 | 命令组 | 核心能力 |
 |---|---|---|
 | **凭证与项目配置** | `config` | 私有目录存储（`0700`/`0600` + 自动 `.gitignore`）、导入/解析凭证与签名材料、绑定项目默认 `app-id` / `project-id` / `harmony-dir` |
-| **AI Skill 管理** | `skill` | 将内置 Skill 软链接入 **52 个 AI Agent**（`install` / `sync` / `status` / `uninstall` / `agents`），支持全局、项目级 `--project` 与自定义 `--path` |
+| **AI Skill 管理** | `skill` | 将内置 Skill 软链接入 **53 个 AI Agent**（`install` / `sync` / `status` / `uninstall` / `agents`），支持全局、项目级 `--project` 与自定义 `--path` |
 | **版本自升级** | `upgrade` | 检查并原子升级稳定版 CLI，自动同步已注册的 AI Skill |
 | **官方文档 AI 检索** | `knowledge` | 无需凭证，一站式检索华为官方鸿蒙文档：`knowledge search` 走[开发者知识 MCP](https://developer.huawei.com/consumer/cn/doc/start/hosknowledgemcp-0000002664603963)（searchDocuments/getDocumentsById，与官网同步 ≤30 分钟）、`knowledge doc` 按标识取全文（单次 ≤10 篇）、`knowledge llms` 列出 [llms.txt 文档索引](https://developer.huawei.com/consumer/cn/doc/start/llms-0000002670606713)二级索引、`knowledge mcp-config` 输出各 AI 客户端可直接粘贴的 MCP 配置（JSON/TOML） |
 
@@ -228,7 +228,7 @@ harmony-ops release submit --version-id VERSION_ID --package-id PACKAGE_ID --upl
 
 ## Skill 管理与版本升级
 
-### 管理 AI Skill（支持 52 个 Agent）
+### 管理 AI Skill（支持 53 个 Agent）
 
 `harmony-ops` 将内置 Skill 写入共享目录 `~/.harmony-ops/skill-store/harmony-ops`，各 Agent 目录优先以软链接接入（Windows 无软链权限时自动回退为复制）；已存在非托管目录或外部软链时默认跳过保护，传 `-f` 可覆盖或转换为软链：
 
@@ -237,7 +237,7 @@ harmony-ops skill install                              # 自动检测本机已�
 harmony-ops skill install --agent claude-code,trae-cn  # 指定一个或多个 Agent
 harmony-ops skill install --project ./MyApp            # 安装到单个项目目录
 harmony-ops skill install --path /custom/dir -f        # 安装到任意自定义路径
-harmony-ops skill agents                               # 查看全部 52 个支持的 Agent 及检测状态
+harmony-ops skill agents                               # 查看全部 53 个支持的 Agent 及检测状态
 harmony-ops skill status
 ```
 

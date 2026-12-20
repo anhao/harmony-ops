@@ -73,6 +73,7 @@ var SupportedAgents = []AgentSpec{
 	{Name: "universal", DisplayName: "Universal", ProjectSkillsDir: ".agents/skills", GlobalSkillsDir: "~/.config/agents/skills", DetectDirs: []string{"~/.config/agents"}},
 	{Name: "warp", DisplayName: "Warp", ProjectSkillsDir: ".agents/skills", GlobalSkillsDir: "~/.agents/skills", DetectDirs: []string{"~/.warp"}},
 	{Name: "windsurf", DisplayName: "Windsurf", ProjectSkillsDir: ".windsurf/skills", GlobalSkillsDir: "~/.codeium/windsurf/skills", DetectDirs: []string{"~/.codeium/windsurf"}},
+	{Name: "workbuddy", DisplayName: "WorkBuddy", ProjectSkillsDir: ".workbuddy/skills", GlobalSkillsDir: "~/.workbuddy/skills", DetectDirs: []string{"~/.workbuddy"}},
 	{Name: "zcode", DisplayName: "ZCode", ProjectSkillsDir: ".zcode/skills", GlobalSkillsDir: "~/.zcode/skills", DetectDirs: []string{"~/.zcode"}},
 	{Name: "zed", DisplayName: "Zed", ProjectSkillsDir: ".agents/skills", GlobalSkillsDir: "~/.agents/skills", DetectDirs: []string{"~/.config/zed"}},
 }

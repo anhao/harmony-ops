@@ -229,23 +229,27 @@ func TestUninstallRemovesSymlinkWithoutTouchingStore(t *testing.T) {
 
 func TestAgentsListing(t *testing.T) {
 	mgr := testManager(t, sampleFiles("desc"))
-	if err := os.MkdirAll(filepath.Join(mgr.HomeDir, ".codeartsdoer"), 0755); err != nil {
-		t.Fatal(err)
+	for _, d := range []string{".codeartsdoer", ".workbuddy"} {
+		if err := os.MkdirAll(filepath.Join(mgr.HomeDir, d), 0755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	rep, err := mgr.Agents("")
-	if err != nil || rep.Count < 50 {
-		t.Fatalf("expected 50+ supported agents, got %+v (%v)", rep.Count, err)
+	if err != nil || rep.Count < 53 {
+		t.Fatalf("expected 53+ supported agents, got %+v (%v)", rep.Count, err)
 	}
-	found := false
+	found := map[string]bool{}
 	for _, a := range rep.Agents {
-		if a.Name == "codearts-agent" {
-			found = true
+		if a.Name == "codearts-agent" || a.Name == "workbuddy" {
+			found[a.Name] = true
 			if !a.Detected {
-				t.Fatal("expected codearts-agent to be detected")
+				t.Fatalf("expected %s to be detected", a.Name)
 			}
 		}
 	}
-	if !found {
-		t.Fatal("codearts-agent missing from registry")
+	for _, name := range []string{"codearts-agent", "workbuddy"} {
+		if !found[name] {
+			t.Fatalf("%s missing from registry", name)
+		}
 	}
 }
