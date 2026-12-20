@@ -28,6 +28,7 @@ import (
 
 	"github.com/gofrs/flock"
 	"harmony-ops/internal/distribution"
+	"harmony-ops/internal/fsutil"
 	"harmony-ops/internal/skill"
 )
 
@@ -124,8 +125,10 @@ func (r Release) asset(name string) (string, error) {
 	return result, nil
 }
 
+var currentOS = distribution.OS
+
 func filename(tag string) string {
-	return distribution.ArchiveName(tag, runtime.GOOS, runtime.GOARCH)
+	return distribution.ArchiveName(tag, currentOS(), runtime.GOARCH)
 }
 
 // The components are canonical decimal integers. Comparing lengths first avoids overflow.
@@ -274,7 +277,7 @@ func runLocal(ctx context.Context, exe, current, lockPath string, check bool, ar
 	if runtime.GOOS == "windows" {
 		ext = ".zip"
 	}
-	suffix := "-" + runtime.GOOS + "-" + runtime.GOARCH + ext
+	suffix := "-" + currentOS() + "-" + runtime.GOARCH + ext
 	tag := strings.TrimSuffix(strings.TrimPrefix(name, "harmony-ops-"), suffix)
 	if !distribution.ValidVersion(tag) || filename(tag) != name {
 		return result, fmt.Errorf("expected release archive %s for this OS and architecture", filename("vX.Y.Z"))
@@ -306,6 +309,11 @@ func applyArchive(ctx context.Context, exe, lockPath string, result Result, name
 	binData, err := extractBinary(name, data)
 	if err != nil {
 		return result, err
+	}
+	if currentOS() == "ohos" && !distribution.HasCodeSignature(binData) {
+		if current, readErr := os.ReadFile(exe); readErr == nil && distribution.HasCodeSignature(current) {
+			return result, errors.New("release binary is missing a HarmonyOS code signature; refusing to replace the signed installation")
+		}
 	}
 	if err := replaceBinary(ctx, exe, lockPath, binData); err != nil {
 		return result, err
@@ -470,7 +478,7 @@ func replaceBinary(ctx context.Context, exe, lockPath string, binData []byte) er
 	tmpPath := tmp.Name()
 	defer os.Remove(tmpPath)
 
-	if err := tmp.Chmod(0755); err != nil {
+	if err := fsutil.ChmodFile(tmp, 0755); err != nil {
 		tmp.Close()
 		return err
 	}

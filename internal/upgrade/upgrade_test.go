@@ -10,6 +10,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -204,12 +205,79 @@ func TestAutoFallsBackFromAtomGitToGitHub(t *testing.T) {
 	}
 }
 
+func TestHarmonyOSSignedInstallationRejectsUnsignedRelease(t *testing.T) {
+	origOS := currentOS
+	currentOS = func() string { return "ohos" }
+	t.Cleanup(func() { currentOS = origOS })
+	if runtime.GOOS == "windows" {
+		t.Skip("ELF tar.gz upgrade guard applies to Unix/HarmonyOS archives")
+	}
+	exe, lockPath := testExe(t)
+	signed := signedTestELF()
+	if err := os.WriteFile(exe, signed, 0755); err != nil {
+		t.Fatal(err)
+	}
+	stubSkillSync(t)
+	tag := "v0.10.0"
+	name := filename(tag)
+	data := testArchive(t, []byte("unsigned-release-binary"))
+	dir := t.TempDir()
+	archive := filepath.Join(dir, name)
+	if err := os.WriteFile(archive, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	sums := fmt.Sprintf("%x  %s\n", sha256.Sum256(data), name)
+	if err := os.WriteFile(filepath.Join(dir, "SHA256SUMS"), []byte(sums), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := runFor(context.Background(), exe, "v0.9.0", lockPath, "", false, archive)
+	if err == nil || !strings.Contains(err.Error(), "code signature") {
+		t.Fatalf("expected code signature refusal, got %v", err)
+	}
+	got, readErr := os.ReadFile(exe)
+	if readErr != nil || !bytes.Equal(got, signed) {
+		t.Fatalf("signed installation was modified: %v", readErr)
+	}
+}
+
 func TestHomebrewInstallPromptsBrewUpgrade(t *testing.T) {
 	brewPath := "/opt/homebrew/Cellar/harmony-ops/0.2.0/bin/harmony-ops"
 	_, err := runFor(context.Background(), brewPath, "v0.2.0", filepath.Join(t.TempDir(), "lock"), "auto", false, "")
 	if err == nil || !strings.Contains(err.Error(), "brew upgrade harmony-ops") {
 		t.Fatalf("expected brew upgrade guidance, got: %v", err)
 	}
+}
+
+// signedTestELF returns a minimal ELF64 carrying a .codesign section so
+// upgrade signature guards can be exercised without a real signed build.
+func signedTestELF() []byte {
+	strtab := []byte("\x00.text\x00.codesign\x00")
+	shnum := 4
+	shoff := 64
+	strtabOff := shoff + shnum*64
+	out := make([]byte, strtabOff+len(strtab))
+	copy(out, []byte{0x7f, 'E', 'L', 'F', 2, 1, 1})
+	binary.LittleEndian.PutUint16(out[16:], 2)
+	binary.LittleEndian.PutUint16(out[18:], 183)
+	binary.LittleEndian.PutUint32(out[20:], 1)
+	binary.LittleEndian.PutUint64(out[40:], uint64(shoff))
+	binary.LittleEndian.PutUint16(out[52:], 64)
+	binary.LittleEndian.PutUint16(out[58:], 64)
+	binary.LittleEndian.PutUint16(out[60:], uint16(shnum))
+	binary.LittleEndian.PutUint16(out[62:], uint16(shnum-1))
+	for i, nameOff := range []uint32{1, 7} {
+		sh := uint64(shoff + (i+1)*64)
+		binary.LittleEndian.PutUint32(out[sh:], nameOff)
+		binary.LittleEndian.PutUint32(out[sh+4:], 1)
+		binary.LittleEndian.PutUint64(out[sh+48:], 1)
+	}
+	shstr := uint64(shoff + (shnum-1)*64)
+	binary.LittleEndian.PutUint32(out[shstr+4:], 3)
+	binary.LittleEndian.PutUint64(out[shstr+24:], uint64(strtabOff))
+	binary.LittleEndian.PutUint64(out[shstr+32:], uint64(len(strtab)))
+	binary.LittleEndian.PutUint64(out[shstr+48:], 1)
+	copy(out[strtabOff:], strtab)
+	return out
 }
 
 func TestInvalidUpdatePreservesBinary(t *testing.T) {

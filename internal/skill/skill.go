@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"harmony-ops/internal/distribution"
+	"harmony-ops/internal/fsutil"
 	"harmony-ops/skills"
 )
 
@@ -291,7 +292,7 @@ func writeAtomic(path string, data []byte) error {
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	if err := tmp.Chmod(0644); err != nil {
+	if err := fsutil.ChmodFile(tmp, 0644); err != nil {
 		tmp.Close()
 		return err
 	}

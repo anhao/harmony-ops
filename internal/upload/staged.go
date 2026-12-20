@@ -17,6 +17,7 @@ import (
 
 	"github.com/gofrs/flock"
 	"harmony-ops/internal/connect"
+	"harmony-ops/internal/fsutil"
 )
 
 const (
@@ -179,7 +180,7 @@ func (s StagedStore) writeUnlocked(uploads []StagedUpload) error {
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	if err := os.Chmod(tmp.Name(), 0600); err != nil {
+	if err := fsutil.Chmod(tmp.Name(), 0600); err != nil {
 		_ = tmp.Close()
 		return err
 	}

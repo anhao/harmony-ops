@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"harmony-ops/internal/config"
+	"harmony-ops/internal/fsutil"
 )
 
 const tokenRelPath = "channels/hmapp/token.json"
@@ -124,7 +125,7 @@ func (s TokenStore) Save(scope config.Scope, session StoredSession) (string, err
 	}
 	tmpName := tmp.Name()
 	defer os.Remove(tmpName)
-	if err := tmp.Chmod(0600); err != nil {
+	if err := fsutil.ChmodFile(tmp, 0600); err != nil {
 		_ = tmp.Close()
 		return "", err
 	}

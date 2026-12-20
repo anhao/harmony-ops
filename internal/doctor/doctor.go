@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -34,6 +35,8 @@ type CLIInfo struct {
 	Version       string `json:"version"`
 	Executable    string `json:"executable,omitempty"`
 	InstallMethod string `json:"install_method"`
+	Platform      string `json:"platform,omitempty"`
+	CodeSignature string `json:"code_signature,omitempty"`
 }
 
 type ProjectReport struct {
@@ -257,11 +260,21 @@ func inspectCLI(exe string) CLIInfo {
 	} else if !distribution.ValidVersion(distribution.Version) {
 		method = "dev"
 	}
-	return CLIInfo{
+	info := CLIInfo{
 		Version:       distribution.Version,
 		Executable:    exe,
 		InstallMethod: method,
 	}
+	// HarmonyOS PC enforces ELF code signatures in its system terminal, so
+	// expose the release platform and signature state for troubleshooting.
+	if platform := distribution.OS(); platform != runtime.GOOS {
+		info.Platform = platform
+		info.CodeSignature = "missing"
+		if distribution.FileHasCodeSignature(exe) {
+			info.CodeSignature = "present"
+		}
+	}
+	return info
 }
 
 func ValidateCredentialFile(kind, path string) error {

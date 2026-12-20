@@ -18,12 +18,24 @@ import tarfile
 import tempfile
 import zipfile
 
+import ohos_selfsign
+
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "anhao/harmony-ops"
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("version")
 parser.add_argument("--out", type=Path, default=ROOT / "dist")
+parser.add_argument(
+    "--sign-tool",
+    default=os.environ.get("BINARY_SIGN_TOOL", ""),
+    help="Optional path to official binary-sign-tool; defaults to built-in pure-Python ohos_selfsign",
+)
+parser.add_argument(
+    "--require-ohos",
+    action="store_true",
+    help="Fail when the signed ohos-arm64 archive cannot be produced",
+)
 args = parser.parse_args()
 
 if not re.fullmatch(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", args.version):
@@ -57,6 +69,56 @@ def write_zip(dest: Path, binary_name: str, data: bytes) -> None:
         info.create_system = 3
         info.external_attr = 0o100755 << 16
         archive.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED)
+
+
+def find_external_sign_tool(explicit: str) -> Path | None:
+    if not explicit:
+        return None
+    candidate = Path(explicit).expanduser()
+    if not (candidate.is_file() and os.access(candidate, os.X_OK)):
+        raise SystemExit(f"error: --sign-tool / BINARY_SIGN_TOOL is not an executable file: {candidate}")
+    return candidate
+
+
+def sign_ohos_binary(binary: Path, external_tool: Path | None) -> bytes:
+    """Self-sign an ELF64 binary for HarmonyOS PC and verify its .codesign section."""
+    data = binary.read_bytes()
+    # Toolchains with built-in HarmonyOS self-signing (e.g. HarmonyOS-patched Go)
+    # already produce a valid .codesign section; keep it instead of re-signing.
+    if ohos_selfsign.is_selfsigned(data):
+        return data
+    if external_tool is None:
+        signed_data = ohos_selfsign.sign_or_reuse(data)
+        ohos_selfsign.verify_selfsign(signed_data)
+        return signed_data
+
+    signed = binary.with_name(binary.name + ".signed")
+    subprocess.run(
+        [
+            str(external_tool),
+            "sign",
+            "-selfSign",
+            "1",
+            "-inFile",
+            str(binary),
+            "-outFile",
+            str(signed),
+        ],
+        check=True,
+    )
+    if not signed.is_file():
+        raise RuntimeError("binary-sign-tool did not produce a signed binary")
+    shown = subprocess.run(
+        [str(external_tool), "display-sign", "-inFile", str(signed)],
+        text=True,
+        capture_output=True,
+    )
+    output = shown.stdout + shown.stderr
+    if shown.returncode != 0 or "self-sign" not in output:
+        raise RuntimeError("binary-sign-tool signature verification failed:\n" + output.strip())
+    data = signed.read_bytes()
+    ohos_selfsign.verify_selfsign(data)
+    return data
 
 
 def render_formula(tag: str, ver: str, digests: dict[str, str]) -> str:
@@ -147,6 +209,19 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
             digest = hashlib.sha256(archive_path.read_bytes()).hexdigest()
             digests[f"{system}-{arch}"] = digest
             sums.append(f"{digest}  {filename}")
+
+    # HarmonyOS PC (HiShell) only executes ELF binaries carrying a valid code
+    # signature. Reuse the static linux/arm64 binary and self-sign it using the
+    # built-in pure-Python ohos_selfsign signer (or explicit --sign-tool).
+    external_tool = find_external_sign_tool(args.sign_tool)
+    ohos_binary = stage / "linux-arm64-harmony-ops"
+    signed_data = sign_ohos_binary(ohos_binary, external_tool)
+    filename = f"harmony-ops-{version}-ohos-arm64.tar.gz"
+    archive_path = stage / filename
+    write_tar_gz(archive_path, "harmony-ops", signed_data)
+    digest = hashlib.sha256(archive_path.read_bytes()).hexdigest()
+    digests["ohos-arm64"] = digest
+    sums.append(f"{digest}  {filename}")
 
     (stage / "SHA256SUMS").write_text("\n".join(sorted(sums)) + "\n", encoding="ascii")
     (stage / "harmony-ops.rb").write_text(

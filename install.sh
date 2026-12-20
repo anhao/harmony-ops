@@ -75,6 +75,7 @@ detect_os() {
   case "$(uname -s)" in
     Darwin) echo "darwin" ;;
     Linux) echo "linux" ;;
+    HarmonyOS|OpenHarmony) echo "ohos" ;;
     *)
       echo "Unsupported OS: $(uname -s). On Windows, use install.ps1." >&2
       exit 1
@@ -189,6 +190,10 @@ release_api_url() {
 
 OS="$(detect_os)"
 ARCH="$(detect_arch)"
+if [ "$OS" = "ohos" ] && [ "$ARCH" != "arm64" ]; then
+  echo "Unsupported HarmonyOS architecture: $(uname -m) (only arm64 is published)" >&2
+  exit 1
+fi
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT INT TERM
 
@@ -262,7 +267,13 @@ fi
 TARGET_BIN="${INSTALL_DIR}/harmony-ops"
 TMP_BIN="${INSTALL_DIR}/.harmony-ops.tmp.$$"
 cp "${EXTRACT_DIR}/harmony-ops" "$TMP_BIN"
-chmod 0755 "$TMP_BIN"
+# HarmonyOS hmdfs synthesizes 0660/2771 modes and may reject chmod; the binary
+# is already executable for its owner, so treat chmod as best-effort.
+chmod 0755 "$TMP_BIN" 2>/dev/null || true
+if [ ! -x "$TMP_BIN" ]; then
+  echo "Installed binary is not executable: $TMP_BIN" >&2
+  exit 1
+fi
 mv "$TMP_BIN" "$TARGET_BIN"
 
 echo "Installed harmony-ops ${TAG} (${SELECTED_SOURCE}) to ${TARGET_BIN}"

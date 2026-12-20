@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"harmony-ops/internal/fsutil"
 	"harmony-ops/internal/signing"
 	"io/fs"
 	"os"
@@ -96,7 +97,7 @@ func privateDir(path string) error {
 	if err := checkDir(path); err != nil {
 		return err
 	}
-	return os.Chmod(path, 0700)
+	return fsutil.Chmod(path, 0700)
 }
 
 func (s Store) Init(scope Scope) (string, error) {
@@ -135,7 +136,7 @@ func writePrivate(path string, data []byte, replace bool) error {
 	if replace {
 		return os.Rename(tmp.Name(), path)
 	}
-	return os.Link(tmp.Name(), path)
+	return fsutil.LinkOrRename(tmp.Name(), path)
 }
 
 type Location struct {

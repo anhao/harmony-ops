@@ -64,16 +64,16 @@ jobs:
         if: ${{ inputs.sync_atomgit_only != true }}
         run: |
           sh -n install.sh
-          python3 -m py_compile scripts/package.py scripts/sync_atomgit_release.py
+          python3 -m py_compile scripts/ohos_selfsign.py scripts/package.py scripts/sync_atomgit_release.py
           go vet ./...
           go test -race ./...
 
-      - name: Build 6-platform archives, SHA256SUMS, and Homebrew Formula
+      - name: Build 7-platform archives (incl. signed ohos-arm64), SHA256SUMS, and Homebrew Formula
         if: ${{ inputs.sync_atomgit_only != true }}
         env:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
-          python3 scripts/package.py "${TAG}"
+          python3 scripts/package.py "${TAG}" --require-ohos
           (cd "dist/${TAG}" && sha256sum -c SHA256SUMS)
           ls -la "dist/${TAG}"
 

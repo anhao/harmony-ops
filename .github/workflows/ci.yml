@@ -33,7 +33,7 @@ jobs:
       - name: Check shell and Python scripts
         run: |
           sh -n install.sh
-          python3 -m py_compile scripts/package.py scripts/sync_atomgit_release.py
+          python3 -m py_compile scripts/ohos_selfsign.py scripts/package.py scripts/sync_atomgit_release.py
 
   test:
     name: Test (${{ matrix.os }})
@@ -61,7 +61,7 @@ jobs:
         run: go test ./...
 
   package-check:
-    name: Verify 6-Platform Packaging
+    name: Verify 7-Platform Packaging (incl. ohos-arm64)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -72,7 +72,8 @@ jobs:
 
       - name: Dry-run package.py and verify SHA256SUMS
         run: |
-          python3 scripts/package.py v0.0.0 --out /tmp/dist-check
+          python3 scripts/package.py v0.0.0 --require-ohos --out /tmp/dist-check
           ls -la /tmp/dist-check/v0.0.0
+          grep -q "harmony-ops-v0.0.0-ohos-arm64.tar.gz" /tmp/dist-check/v0.0.0/SHA256SUMS
           (cd /tmp/dist-check/v0.0.0 && sha256sum -c SHA256SUMS)
           test -s /tmp/dist-check/v0.0.0/harmony-ops.rb

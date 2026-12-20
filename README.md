@@ -131,6 +131,14 @@ irm https://raw.githubusercontent.com/anhao/harmony-ops/main/install.ps1 | iex
 
 Windows 脚本会自动安装到 `%LOCALAPPDATA%\harmony-ops\bin`、写入用户 `PATH` 并注册内置 Skill。
 
+**鸿蒙 PC（HiShell）**
+
+与 macOS / Linux 使用同一安装脚本：脚本会识别 `HarmonyOS` 并下载自签名的 `ohos-arm64` 产物（HiShell 只执行带 `.codesign` 签名的 ELF）。详见 [鸿蒙 PC 兼容说明](docs/harmonyos-pc.md)。
+
+```sh
+curl -fsSL https://raw.atomgit.com/qq_15502821/harmony-ops/raw/main/install.sh | sh
+```
+
 ### 2. 导入华为开发者凭证
 
 登录 [HarmonyOS 开发者中心](https://developer.huawei.com/consumer/cn/) 后，在控制台进入 **开发者管理 → 凭证 → 开发者级凭证**（无需选择项目），按业务下载「服务账号凭证」（`…private.json`）或「API 客户端凭证」（`agc-apiclient-….json`），然后导入本机私有目录（或直接把本地文件路径告诉 AI）：
@@ -257,6 +265,6 @@ go test -race ./...
 python3 scripts/package.py v0.1.0
 ```
 
-打包命令在 `dist/v0.1.0/` 下生成 6 个平台单文件包（`darwin`/`linux` `.tar.gz`、`windows` `.zip`）、`SHA256SUMS` 与 Homebrew Formula `harmony-ops.rb`。发布时在 GitHub 与 AtomGit 上传相同标签的 6 个平台包和 `SHA256SUMS`，并将 `harmony-ops.rb` 同步到 `anhao/homebrew-tap` 仓库。
+打包命令在 `dist/v0.1.0/` 下生成 7 个平台单文件包（`darwin`/`linux`/`ohos` `.tar.gz`、`windows` `.zip`），通过内置纯 Python 自签名脚本 `scripts/ohos_selfsign.py`（也可通过 `BINARY_SIGN_TOOL` / `--sign-tool` 指定官方 `binary-sign-tool`）跨平台自动产出带 `.codesign` 签名的 `harmony-ops-<tag>-ohos-arm64.tar.gz`，同时生成 `SHA256SUMS` 与 Homebrew Formula `harmony-ops.rb`。发布时在 GitHub 与 AtomGit 上传相同标签的全部平台包（含 `ohos-arm64`）和 `SHA256SUMS`，并将 `harmony-ops.rb` 同步到 `anhao/homebrew-tap` 仓库。鸿蒙 PC 签名说明见 [docs/harmonyos-pc.md](docs/harmonyos-pc.md)。
 
-[Skill 入口](skills/harmony-ops/SKILL.md) · [新手配置指南](docs/first-use.md) · [接口分析](docs/connect-api.md) · [验证范围](docs/verification.md)
+[Skill 入口](skills/harmony-ops/SKILL.md) · [新手配置指南](docs/first-use.md) · [鸿蒙 PC 兼容说明](docs/harmonyos-pc.md) · [接口分析](docs/connect-api.md) · [验证范围](docs/verification.md)

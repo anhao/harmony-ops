@@ -18,8 +18,9 @@
 - `internal/provisioning/` 与 `internal/signing/` — 发布证书复用与防重入锁（`cert ensure`）、CMS 验签 Profile 下载与构建清单生成（`provision profile-fetch`）。
 - `internal/release/`、`internal/upload/`、`internal/reports/`、`internal/apps/`、`internal/games/` — 高层业务工作流实现。
 - `internal/skill/` 与 `skills/embed.go` — 通过 `//go:embed` 将 Skill 内嵌进二进制，使用 `~/.harmony-ops/skill-store/harmony-ops` + 软链优先（失败回退复制）分发到 52 个 AI Agent。
-- `internal/upgrade/` 与 `internal/distribution/` — 单文件二进制自升级（默认 `auto`：AtomGit 优先、GitHub 回退）、SHA-256 校验、Homebrew 路径识别与升级后自动 `skill sync`。
-- `scripts/package.py`、`scripts/sync_atomgit_release.py`、`install.sh`、`install.ps1` — 6 平台单文件打包、Homebrew Formula 生成、AtomGit Release 同步与跨平台一键安装脚本。
+- `internal/upgrade/` 与 `internal/distribution/` — 单文件二进制自升级（默认 `auto`：AtomGit 优先、GitHub 回退）、SHA-256 校验、Homebrew 路径识别与升级后自动 `skill sync`；`distribution.OS()` 识别鸿蒙 PC（`uname` 为 `HarmonyOS` → `ohos`）并校验 `.codesign` 段，防止用未签名包替换签名安装。
+- `internal/fsutil/` — hmdfs 等受限文件系统的降级封装（硬链接不可用时存在性检查 + rename 发布，chmod 不可用时尽力而为）。
+- `scripts/package.py`、`scripts/ohos_selfsign.py`、`scripts/sync_atomgit_release.py`、`install.sh`、`install.ps1` — 7 平台单文件打包（含纯 Python 鸿蒙 PC `.codesign` 自签名）、Homebrew Formula 生成、AtomGit Release 同步与跨平台一键安装脚本。
 
 ## 核心约束
 
@@ -37,6 +38,7 @@
 5. **发版与仓库地址规范**：
    - 正式发版使用严格 SemVer 标签 `vX.Y.Z`（如 `v0.1.0`），由 `.github/workflows/release.yml` 调用 `scripts/package.py` 打包发布。
    - 仓库地址统一指向 `github.com/anhao/harmony-ops` 与 `atomgit.com/qq_15502821/harmony-ops`。
+   - 鸿蒙 PC（HiShell）只执行带 `.codesign` 签名的 ELF：`scripts/package.py` 默认通过内置纯 Python `scripts/ohos_selfsign.py`（也支持 `--sign-tool` 指定官方 `binary-sign-tool`）跨平台生成并校验 `ohos-arm64` 资产，在 `ubuntu-latest` 发布流水线与 CI 打包检查中均以 `--require-ohos` 强制产出并登记进 `SHA256SUMS`，详见 `docs/harmonyos-pc.md`。
 
 ## 提交前验证命令
 
