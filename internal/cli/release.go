@@ -5,9 +5,11 @@ package cli
 
 import (
 	"encoding/json"
+	"net/url"
 	"time"
 
 	"github.com/spf13/cobra"
+	"harmony-ops/internal/operations"
 	"harmony-ops/internal/release"
 )
 
@@ -61,7 +63,33 @@ func releaseAction(name string, appID *string) *cobra.Command {
 			if err := release.Check(cmd.Context(), client, resolvedID, o); err != nil {
 				return err
 			}
-			return json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{"ready": true, "appId": resolvedID, "versionId": o.VersionID, "packageId": o.PackageID})
+			result := map[string]any{"ready": true, "appId": resolvedID, "versionId": o.VersionID, "packageId": o.PackageID}
+			// Surface the store copy in the read-only check so the exact release
+			// notes users will see are visible before an irreversible submit.
+			if show, ok := operations.Find("app", "show"); ok {
+				if raw, e := show.Call(cmd.Context(), client, url.Values{"appId": {resolvedID}}, nil); e == nil {
+					var resp struct {
+						AppInfo struct {
+							DefaultLang          string `json:"defaultLang"`
+							VersionNumber        string `json:"versionNumber"`
+							OnShelfVersionNumber string `json:"onShelfVersionNumber"`
+						} `json:"appInfo"`
+						Languages []StoreLanguage `json:"languages"`
+					}
+					if json.Unmarshal(raw, &resp) == nil {
+						copyReport := storeCopyReport{AppID: resolvedID, DefaultLang: resp.AppInfo.DefaultLang, Languages: resp.Languages}
+						for i := range copyReport.Languages {
+							copyReport.Languages[i].AppDesc = ""
+						}
+						copyReport.Count = len(copyReport.Languages)
+						result["storeCopy"] = copyReport
+						result["storeCopySummary"] = storeCopySummary(copyReport)
+						result["currentVersionName"] = resp.AppInfo.VersionNumber
+						result["onlineVersionName"] = resp.AppInfo.OnShelfVersionNumber
+					}
+				}
+			}
+			return json.NewEncoder(cmd.OutOrStdout()).Encode(result)
 		}
 		result, err := release.Submit(cmd.Context(), client, resolvedID, o)
 		if err != nil {

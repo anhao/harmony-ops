@@ -79,6 +79,13 @@ func addOperations(root *cobra.Command) {
 			group.AddCommand(verified)
 			continue
 		}
+		if op.Group == "app" && op.Name == "show" {
+			// Register a compact, read-only store-copy view alongside the raw
+			// app-info command so developers/AI can see the exact release notes.
+			cmd := appStoreCopyCommand(op)
+			cmd.GroupID = subGroupWorkflow
+			group.AddCommand(cmd)
+		}
 		if op.Group == "app" && op.Name == "create" {
 			cmd := appCreateCommand(op)
 			cmd.GroupID = subGroupWorkflow
