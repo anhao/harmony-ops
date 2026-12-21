@@ -54,4 +54,4 @@ description: 华为应用市场（AppGallery/AGC）鸿蒙应用与元服务的�
 
 接口命令的 `--help` 显示可用参数、鉴权和官方参考页；含已整理的 JSON 请求体时也列出字段。支持 `--app-id` 的命令会按接口协议传入相应位置（必填且未传时自动读取项目默认 `app-id`）。使用重复的 `-p key=value` 设置路径、请求头和查询字段，JSON 请求体使用 `--body @file.json`。成功从 stdout 读取 JSON，错误以非零退出码返回。通用接口可用 `--out 新文件` 保存成功响应和收到的业务失败回执。HTTP 错误从 stderr 读取请求步骤、状态码及可识别的脱敏原因。只报告必要业务字段。
 
-其余业务路径与游戏对接见 [专项操作](references/operations.md)。
+其余业务路径与游戏对接见 [专项操作](references/operations.md)。上架包编译/签名/上传链路遇到响应判定、时间戳换算、证书与构建模式问题时，按 [AGC API 响应判定与常见陷阱](references/agc-pitfalls.md) 处理。
