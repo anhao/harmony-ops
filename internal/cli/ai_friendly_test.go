@@ -28,7 +28,7 @@ func TestAppStoreCopyCommand(t *testing.T) {
 		case strings.HasSuffix(r.URL.Path, "/token"):
 			raw = `{"access_token":"tok"}`
 		case strings.HasSuffix(r.URL.Path, "/publish/v3/app-info"):
-			raw = `{"ret":{"code":0,"msg":"success"},"appInfo":{"defaultLang":"zh-CN","versionNumber":"4.4.1","publishCountry":"CN,US"},"languages":[{"lang":"zh-CN","appName":"易调","appDesc":"很长的应用描述","briefInfo":"开源API调试工具","newFeatures":"版本更新说明（V4.4.1）\n1、新增 DeepSeek 与华为云 MaaS 默认端点"}]}`
+			raw = `{"ret":{"code":0,"msg":"success"},"appInfo":{"defaultLang":"zh-CN","versionNumber":"2.0.0"},"languages":[{"lang":"zh-CN","appName":"示例应用","appDesc":"这是一段应用长描述","briefInfo":"示例应用简介","newFeatures":"版本更新说明（V2.0.0）\n1、示例功能：优化用户体验"}]}`
 		default:
 			t.Fatalf("unexpected request %s %s", r.Method, r.URL.String())
 		}
@@ -45,7 +45,7 @@ func TestAppStoreCopyCommand(t *testing.T) {
 		return out.String(), err
 	}
 
-	out, err := run("app", "store-copy", "--app-id", "6917620276786602857", "--api-client", "api.json")
+	out, err := run("app", "store-copy", "--app-id", "app-1", "--api-client", "api.json")
 	if err != nil {
 		t.Fatalf("app store-copy: %v", err)
 	}
@@ -57,27 +57,27 @@ func TestAppStoreCopyCommand(t *testing.T) {
 		t.Fatalf("unexpected store-copy report: %+v", report)
 	}
 	got := report.Languages[0]
-	if got.AppName != "易调" || got.BriefInfo != "开源API调试工具" {
+	if got.AppName != "示例应用" || got.BriefInfo != "示例应用简介" {
 		t.Fatalf("store copy missing name/brief: %+v", got)
 	}
-	if !strings.Contains(got.NewFeatures, "V4.4.1") {
+	if !strings.Contains(got.NewFeatures, "V2.0.0") {
 		t.Fatalf("store copy must preserve full newFeatures: %+v", got)
 	}
 	if got.AppDesc != "" {
 		t.Fatalf("appDesc must be omitted by default: %+v", got)
 	}
-	if summary := storeCopySummary(report); !strings.Contains(summary, "V4.4.1") {
+	if summary := storeCopySummary(report); !strings.Contains(summary, "V2.0.0") {
 		t.Fatalf("summary must include release notes: %s", summary)
 	}
 
-	out, err = run("app", "store-copy", "--app-id", "6917620276786602857", "--api-client", "api.json", "--app-desc")
+	out, err = run("app", "store-copy", "--app-id", "app-1", "--api-client", "api.json", "--app-desc")
 	if err != nil {
 		t.Fatalf("app store-copy --app-desc: %v", err)
 	}
 	if err := json.Unmarshal([]byte(out), &report); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(report.Languages[0].AppDesc, "很长") {
+	if !strings.Contains(report.Languages[0].AppDesc, "这是一段") {
 		t.Fatalf("--app-desc should include full description: %+v", report.Languages[0])
 	}
 }
@@ -97,7 +97,7 @@ func TestReleaseCheckIncludesStoreCopy(t *testing.T) {
 		case strings.HasSuffix(r.URL.Path, "/token"):
 			raw = `{"access_token":"tok"}`
 		case strings.HasSuffix(r.URL.Path, "/publish/v3/app-info"):
-			raw = `{"ret":{"code":0},"appInfo":{"versionId":"v","versionNumber":"4.4.1","onShelfVersionNumber":"4.4.0","defaultLang":"zh-CN"},"languages":[{"lang":"zh-CN","appName":"易调","newFeatures":"版本更新说明（V4.4.1）","appDesc":"长描述"}]}`
+			raw = `{"ret":{"code":0},"appInfo":{"versionId":"v","versionNumber":"2.0.0","onShelfVersionNumber":"1.0.0","defaultLang":"zh-CN"},"languages":[{"lang":"zh-CN","appName":"示例应用","newFeatures":"版本更新说明（V2.0.0）","appDesc":"示例长描述"}]}`
 		case strings.HasSuffix(r.URL.Path, "/publish/v3/version/brief-info/list"):
 			raw = `{"ret":{"code":0},"versionList":[{"versionId":"v","state":7,"releaseType":1,"packageList":[{"packageId":"p"}]}]}`
 		case strings.HasSuffix(r.URL.Path, "/publish/v3/package/compile/status"):
@@ -124,17 +124,17 @@ func TestReleaseCheckIncludesStoreCopy(t *testing.T) {
 		t.Fatalf("check should be ready: %s", out.String())
 	}
 	summary, ok := result["storeCopySummary"].(string)
-	if !ok || !strings.Contains(summary, "V4.4.1") {
+	if !ok || !strings.Contains(summary, "V2.0.0") {
 		t.Fatalf("check must surface store copy summary: %s", out.String())
 	}
-	if result["currentVersionName"] != "4.4.1" || result["onlineVersionName"] != "4.4.0" {
+	if result["currentVersionName"] != "2.0.0" || result["onlineVersionName"] != "1.0.0" {
 		t.Fatalf("check must surface version names: %s", out.String())
 	}
 	copyObj, ok := result["storeCopy"].(map[string]any)
 	if !ok || copyObj["count"] != float64(1) {
 		t.Fatalf("check must include compact storeCopy: %s", out.String())
 	}
-	if strings.Contains(out.String(), "长描述") {
+	if strings.Contains(out.String(), "示例长描述") {
 		t.Fatalf("check must not include full appDesc: %s", out.String())
 	}
 }
