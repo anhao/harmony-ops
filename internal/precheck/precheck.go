@@ -7,6 +7,7 @@
 package precheck
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -226,6 +227,7 @@ func Run(opts Options) Report {
 	report.AddCheck(projectCheck(state))
 	appendPermissionChecks(&report, state)
 	appendSigningChecks(&report, opts.Root, state)
+	appendPackageChecks(&report, opts.Root)
 	appendPACChecks(&report, state)
 	appendInteractionChecks(&report, opts.Root, state.info.HarmonyRoot)
 	appendTestSourceChecks(&report, state.info.HarmonyRoot)
@@ -584,6 +586,73 @@ func gitignoreMentionsHarmonyOps(root string) bool {
 		}
 	}
 	return false
+}
+
+func appendPackageChecks(report *Report, root string) {
+	var packages []string
+	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			switch d.Name() {
+			case ".git", ".hvigor", ".harmony-ops", "node_modules", "oh_modules":
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if strings.EqualFold(filepath.Ext(path), ".app") {
+			packages = append(packages, path)
+		}
+		return nil
+	})
+	sort.Strings(packages)
+	if len(packages) == 0 {
+		report.AddCheck(Check{
+			ID:       "package.app_outer_signature",
+			Category: "package",
+			Status:   StatusSkip,
+			Title:    "No built .app package was found for outer-signature inspection",
+		})
+		return
+	}
+
+	var unsigned []string
+	signed := 0
+	for _, path := range packages {
+		data, readErr := os.ReadFile(path)
+		if readErr != nil {
+			continue
+		}
+		if bytes.Contains(data, []byte("<hap sign block>")) {
+			signed++
+			continue
+		}
+		rel, relErr := filepath.Rel(root, path)
+		if relErr != nil {
+			rel = path
+		}
+		unsigned = append(unsigned, filepath.ToSlash(rel))
+	}
+	if signed == 0 {
+		report.AddCheck(Check{
+			ID:             "package.app_outer_signature",
+			Category:       "package",
+			Status:         StatusFail,
+			Title:          "No .app package contains the official outer signing block",
+			Detail:         strings.Join(unsigned, ", "),
+			Recommendation: "Sign the official .app with hap-sign-tool sign-app; signing only the inner HAP is not sufficient for AGC and can fail compilation with errorCode 991.",
+			Evidence:       unsigned,
+		})
+		return
+	}
+	report.AddCheck(Check{
+		ID:       "package.app_outer_signature",
+		Category: "package",
+		Status:   StatusPass,
+		Title:    "An outer-signed .app package is available",
+		Detail:   fmt.Sprintf("%d signed, %d unsigned intermediate .app package(s) inspected", signed, len(unsigned)),
+	})
 }
 
 func appendPACChecks(report *Report, state projectState) {

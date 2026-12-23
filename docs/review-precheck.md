@@ -45,6 +45,7 @@ harmony-ops precheck --online --strict
 | `privacy.pac_manifest` / `privacy.special_api_manifest` | 校验 `pac.json5`，发现特殊 API 缺少声明 |
 | `security.signing_material` | 阻止提交到仓库的签名配置或密码字段 |
 | `security.harmony_ops_ignore` | 检查本地 `.harmony-ops` 是否已忽略 |
+| `package.app_outer_signature` | 发现缺少官方外层签名块的 `.app`，避免只签内层 HAP 后 AGC 编译 `991` |
 | `interaction.chained_bind_sheet` | 发现同一组件链绑定多个 `bindSheet`，避免前一个入口看似无响应 |
 | `testing.device_source` | 检查是否至少保留一份 `ohosTest` 真机 UI 回归源 |
 | `evidence.device_acceptance` / `evidence.scenarios` | 检查证据时效、场景结果和预期/实际记录 |

@@ -204,6 +204,28 @@ func TestHarmonyOpsGitignorePatterns(t *testing.T) {
 	}
 }
 
+func TestAppPackageRequiresOuterSignature(t *testing.T) {
+	root := writeMinimalProject(t)
+	writeTestFile(t, root, "build/outputs/default/app-test-unsigned.app", "unsigned inner hap container")
+	report := Run(Options{Root: root, Now: time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC)})
+	if !hasCheck(report, "package.app_outer_signature", StatusFail) {
+		t.Fatalf("unsigned .app must fail outer-signature check: %+v", report.Checks)
+	}
+
+	writeTestFile(t, root, "build/outputs/default/app-test-unsigned.app", "prefix <hap sign block> suffix")
+	report = Run(Options{Root: root, Now: time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC)})
+	if !hasCheck(report, "package.app_outer_signature", StatusPass) {
+		t.Fatalf("outer-signed .app must pass: %+v", report.Checks)
+	}
+
+	writeTestFile(t, root, "build/outputs/default/app-test-signed.app", "prefix <hap sign block> suffix")
+	writeTestFile(t, root, "build/outputs/default/app-test-unsigned.app", "unsigned intermediate")
+	report = Run(Options{Root: root, Now: time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC)})
+	if !hasCheck(report, "package.app_outer_signature", StatusPass) {
+		t.Fatalf("unsigned intermediates must not block when a signed .app exists: %+v", report.Checks)
+	}
+}
+
 func TestRunFailsOutsideProject(t *testing.T) {
 	report := Run(Options{Root: t.TempDir()})
 	if !hasCheck(report, "project.detected", StatusFail) || report.Status != StatusFail {
