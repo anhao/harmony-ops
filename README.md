@@ -3,6 +3,7 @@
 面向 AI Agent 与开发者的 **华为应用市场（AppGallery Connect / AGC）鸿蒙应用与元服务上架运营 CLI**，以单文件可执行程序分发，内置完整 AI Skill，无需安装 Go。
 
 - **多框架工程自动识别**：开箱兼容原生 ArkTS / DevEco（`AppScope/app.json5`）、Flutter（`ohos/`）、React Native（`harmony/`）、uni-app（`manifest.json` / `harmony-configs/`）及自定义多仓库子目录。
+- **审核风险智能预检**：提交前统一检查隐私/PAC、权限与离线声明冲突、签名材料泄露、ArkUI 交互反模式、真机验收证据和差异化能力声明；加 `--online` 再合并 AGC 版本状态与商店更新文案。
 - **分工清晰**：专注 AGC 上架与运营（凭证、签名证书/Profile、传包编译、提审与审拒排查、数据报表、评论质量、内测、域名、内购商品与游戏回调）以及社区渠道分发；代码编写、UI 调试、本地 `.app` 编译与运行截屏**推荐**配合 [`devecocli`](https://atomgit.com/openharmony-sig/deveco-cli)（非强制，同样兼容 DevEco Studio 及对应框架构建工具）。
 
 安装完成后，在你的应用工程目录打开 AI 会话，可以直接说：
@@ -17,13 +18,14 @@
 
 ## 核心功能一览
 
-覆盖 **19 个命令组、140+ 子命令**，所有业务命令统一输出 JSON（stdout）与结构化错误（stderr），便于 AI 与脚本可靠调用。
+覆盖 **20 个命令组、140+ 子命令**，所有业务命令统一输出 JSON（stdout）与结构化错误（stderr），便于 AI 与脚本可靠调用。
 
 ### 发版与核心运营
 
 | 功能模块 | 命令组 | 核心能力 | 鉴权凭证 |
 |---|---|---|---|
 | **环境与工程体检** | `doctor` | 一键只读检查工程框架、包名、凭证有效性、默认证书与 Profile 有效期预警、Keystore 与 Skill 状态；`--verify` 做在线连通性探测 | 本地 / 可选在线 |
+| **审核风险预检** | `precheck` | 离线检查工程与 PAC/权限、签名材料、ArkUI 链式弹层冲突、设备测试源、真机验收证据与差异化能力；`--strict` 将警告升级为阻断，`--online` 合并版本状态和商店更新文案 | 本地 / 可选在线 |
 | **应用与商店资料** | `app` | 列出应用（`list`）、包名查 App ID（`resolve`）、快捷建应用（`create`）、**内置华为官方分类 ID 查询**（`categories`）、基础资料与文案截图、**免浏览器创建并绑定托管隐私政策**（`privacy-create`）、**`pac.json5` 隐私清单生成与离线校验**（`pac-init` / `pac-check`）、**免浏览器年龄分级**（`age-rating`，内置 41 题中文应用问卷）、按标签查资质（`required-qualifications --tag-id`）、**审拒问题工单**（`issues`）、预约/分阶段、撤审、下架 | Service Account / API Client（年龄分级仅 API Client） |
 | **版本状态与提审** | `release` | 查各版本状态（`status`）、**只读提审前检查**（`check`）、校验后安全提交商用审核（`submit`，支持预约与分阶段） | Service Account / API Client |
 | **传包与素材上传** | `upload` | 上传商用 `.app` 包/测试包/商店素材；`upload file` 预传自动暂存记录（`upload list` / `upload prune`）；`upload bind` 与 `upload file --bind-package`（支持 `--reuse-staged` 防重传）复用 `objectId` 关联版本并轮询编译结果 | Service Account / API Client |
@@ -163,6 +165,23 @@ harmony-ops config set app-id APP_ID    # 绑定当前工程默认 App ID
 绑定默认 `app-id` 后，当前工程内执行 `release`、`reports read`、`upload file`、`provision profile-fetch` 等命令均可免传 `--app-id`（显式传参优先）。若自定义多仓库把鸿蒙代码放在非标准子目录，可用 `harmony-ops config set harmony-dir <subdir>` 指定。
 
 ## 常用工作流示例
+
+### 提交前审核风险预检
+
+```sh
+# 离线扫描：不需要凭证，不签名、不上传
+harmony-ops precheck
+
+# 要求真机验收证据：关键场景全部状态为 pass，且至少记录两项差异化能力
+harmony-ops precheck --require-evidence \
+  --scenario add-subscription-empty \
+  --scenario add-subscription-after-demo
+
+# 补充只读 AGC 状态和商店更新文案；警告也作为非零退出
+harmony-ops precheck --online --strict
+```
+
+预检输出 JSON，逐项给出 `pass`/`warn`/`fail`、证据位置与整改建议，并计算 0–100 的 readiness score。它不替代华为审核，也不会修改工程或提交版本。真机证据格式与边界见[审核预检指南](docs/review-precheck.md)。
 
 ### 查询状态、审拒排查与运营报表
 

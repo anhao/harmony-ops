@@ -71,6 +71,8 @@ func New() *cobra.Command {
 
 	doc := doctorCommand()
 	doc.GroupID = groupCore
+	pre := precheckCommand()
+	pre.GroupID = groupCore
 	rel := releaseGroup()
 	rel.GroupID = groupCore
 
@@ -86,7 +88,7 @@ func New() *cobra.Command {
 	kb := knowledgeCommand()
 	kb.GroupID = groupSetup
 
-	root.AddCommand(doc, rel, cert, sideloadGroup(), game, hmappGroup(), cfg, sk, upg, kb)
+	root.AddCommand(doc, pre, rel, cert, sideloadGroup(), game, hmappGroup(), cfg, sk, upg, kb)
 	addOperations(root)
 	return root
 }
