@@ -52,7 +52,7 @@ harmony-ops precheck --online --strict
 | `evidence.required_scenarios` | 强制覆盖本次拒审涉及的关键场景 |
 | `evidence.device_context` | 检查设备型号、HarmonyOS 版本和 API 级别 |
 | `product.differentiation` | 要求记录至少两项超出简单记录列表的用户可见能力 |
-| `online.version_state` / `store.copy` | 只读核对版本状态和商店更新说明是否匹配目标版本 |
+| `online.version_state` / `store.copy` / `online.privacy_policy` | 只读核对版本状态、商店更新说明以及 AGC 是否已绑定隐私政策 URL |
 
 ## 真机证据格式
 

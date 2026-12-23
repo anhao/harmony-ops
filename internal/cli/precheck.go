@@ -141,6 +141,12 @@ func appendOnlinePrechecks(cmd *cobra.Command, report *precheck.Report, appID st
 			Status:   precheck.StatusSkip,
 			Title:    "Store copy check is unavailable because app show is not in the operation catalog",
 		})
+		report.AddCheck(precheck.Check{
+			ID:       "online.privacy_policy",
+			Category: "release",
+			Status:   precheck.StatusSkip,
+			Title:    "Privacy-policy check is unavailable because app show is not in the operation catalog",
+		})
 		report.Online = online
 		return nil
 	}
@@ -152,6 +158,8 @@ func appendOnlinePrechecks(cmd *cobra.Command, report *precheck.Report, appID st
 		AppInfo struct {
 			VersionNumber        string `json:"versionNumber"`
 			OnShelfVersionNumber string `json:"onShelfVersionNumber"`
+			PrivacyPolicy        string `json:"privacyPolicy"`
+			PrivacyAgreementID   string `json:"privacyAgreementId"`
 		} `json:"appInfo"`
 		Languages []StoreLanguage `json:"languages"`
 	}
@@ -172,10 +180,11 @@ func appendOnlinePrechecks(cmd *cobra.Command, report *precheck.Report, appID st
 	online["storeCopySummary"] = summary
 	report.Online = online
 	report.AddCheck(CheckOnlineStoreCopy(resp.AppInfo.VersionNumber, resp.Languages))
+	report.AddCheck(CheckOnlinePrivacyPolicy(resp.AppInfo.PrivacyPolicy, resp.AppInfo.PrivacyAgreementID))
 	return nil
 }
 
-// The two helpers below keep the online checks testable without exposing the
+// The helpers below keep the online checks testable without exposing the
 // Huawei client in the precheck package.
 func CheckForOnlineState(label string, releaseType int) precheck.Check {
 	if label == "" {
@@ -278,5 +287,23 @@ func CheckOnlineStoreCopy(versionName string, languages []StoreLanguage) prechec
 		Status:   precheck.StatusPass,
 		Title:    "Store release notes are present and reference the current version",
 		Detail:   fmt.Sprintf("%d language(s)", len(languages)),
+	}
+}
+
+func CheckOnlinePrivacyPolicy(privacyPolicy, privacyAgreementID string) precheck.Check {
+	if strings.TrimSpace(privacyPolicy) != "" || strings.TrimSpace(privacyAgreementID) != "" {
+		return precheck.Check{
+			ID:       "online.privacy_policy",
+			Category: "release",
+			Status:   precheck.StatusPass,
+			Title:    "A privacy policy is bound in AppGallery Connect",
+		}
+	}
+	return precheck.Check{
+		ID:             "online.privacy_policy",
+		Category:       "release",
+		Status:         precheck.StatusFail,
+		Title:          "No privacy policy URL is bound in AppGallery Connect",
+		Recommendation: "Bind a hosted privacy policy with 'harmony-ops app privacy-create --bind' or set a public privacyPolicy URL before release submit.",
 	}
 }

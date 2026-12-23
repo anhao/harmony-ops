@@ -130,4 +130,12 @@ func TestOnlinePrecheckHelpers(t *testing.T) {
 	if empty.Status != precheck.StatusWarn {
 		t.Fatalf("empty release notes should warn: %+v", empty)
 	}
+	missingPrivacy := CheckOnlinePrivacyPolicy("", "")
+	if missingPrivacy.Status != precheck.StatusFail {
+		t.Fatalf("missing privacy policy must block release submit: %+v", missingPrivacy)
+	}
+	boundPrivacy := CheckOnlinePrivacyPolicy("https://example.com/privacy", "")
+	if boundPrivacy.Status != precheck.StatusPass {
+		t.Fatalf("bound privacy policy should pass: %+v", boundPrivacy)
+	}
 }
