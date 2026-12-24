@@ -15,7 +15,7 @@ description: 华为应用市场（AppGallery/AGC）鸿蒙应用与元服务的�
 | 需求 | 优先入口（避免手拼底层分片/原始导出接口） |
 |---|---|
 | 环境/凭证/证书过期体检 | `doctor`（加 `--verify` 做只读连通性校验）、`config`、`skill` |
-| 提交前审核风险预检 | `precheck`（默认离线只读；`--require-evidence` 要求真机验收证据和差异化能力；`--online` 只读合并 AGC 版本与商店更新文案；`--strict` 把警告作为阻断） |
+| 提交前审核风险预检 | `precheck`（默认离线只读；可选 `--evidence`、`--require-evidence`、`--scenario` 校验团队自有的真机验收证据；`--online` 只读合并 AGC 版本与商店更新文案；`--strict` 把警告作为阻断） |
 | 找应用、建应用、查状态、提审与审拒 | `app list|resolve|create|categories`、`release status|check|submit`、`app issues` |
 | 查看上架文案（应用名/简介/更新说明） | `app store-copy [--lang zh-CN]`（只读、精简输出；`--app-desc` 才带长描述）；`release check` 的 `storeCopy`/`storeCopySummary` |
 | 下载、用户、安装失败、元服务报表 | `reports read --kind downloads|users|failures|fa` |
@@ -30,8 +30,8 @@ description: 华为应用市场（AppGallery/AGC）鸿蒙应用与元服务的�
 ## 按请求选择操作
 
 - “上周下载了多少，有没有变好？” 查询下载报表并解释时间范围和指标；“上周”用上一个完整自然周，比较等长周期。
-- “应用审核被拒了，看看原因。” 只读。先查 `release status` 确认目标版本状态，再查 `app issues` 拉取未处理问题工单，归纳驳回项并给出修改建议；随后在工程根目录运行 `precheck`，对功能无响应、点击失效等真机问题使用 `--require-evidence --scenario <ID>` 核对验收证据。若需修改商店资料、资质或重新传包，说明变更范围后再执行，改完用 `precheck --strict` 和 `release check` 校验。
-- “提交前预检/降低审拒风险。” 先跑离线 `harmony-ops precheck`，按 `fail` 整改；有真机回归证据时用 `--require-evidence --scenario ID` 检查场景是否覆盖且 `pass`，需要核对当前版本与商店更新说明时再加 `--online`（只读）。预检结果只能作为早期预警，不能代替华为审核，也不能证明未执行的真机测试；不得补造设备证据、签名、上传或提审。
+- “应用审核被拒了，看看原因。” 只读。先查 `release status` 确认目标版本状态，再查 `app issues` 拉取未处理问题工单，归纳驳回项并给出修改建议；随后在工程根目录运行 `precheck`。如团队已有功能类真机验收记录，可选用 `--evidence` 或 `--require-evidence --scenario <ID>` 核对；没有该私有记录时不要求新建证据文件。若需修改商店资料、资质或重新传包，说明变更范围后再执行，改完用 `precheck --strict` 和 `release check` 校验。
+- “提交前预检/降低审拒风险。” 先跑离线 `harmony-ops precheck`，按 `fail` 整改；需要核对团队既有的真机回归证据时，可选用 `--require-evidence --scenario ID` 检查场景是否覆盖且 `pass`，需要核对当前版本与商店更新说明时再加 `--online`（只读）。预检结果只能作为早期预警，不能代替华为审核，也不能证明未执行的真机测试；不得补造设备证据、签名、上传或提审。
 - “看看能不能提审。” 只读。先 `release status` 取当前版本、类型和关联包。能唯一确定时，用 `release check --version-id VERSION --package-id PACKAGE`（企业发布传对应 `--release-type`）。多个候选包时列给用户选择。说明版本状态、包绑定及编译检查结果，审核结论由华为给出。**`release check` 的 `storeCopy` / `storeCopySummary` 是当前商店文案（重点是 `newFeatures`）；若 `newFeatures` 仍是旧版本号，必须明确提示需先 `app language-update` 更新后再提审。**
 - “帮我上架这个应用。” 端到端顺序：① `doctor` + `app resolve`/`app list` 定位 `appId`（全新应用先 `app create --save-default`），`release status` 看当前版本状态；② 若缺发布包或运行截图，按下方准备证书/Profile，**推荐**（非强制）交由 [`devecocli`](https://atomgit.com/openharmony-sig/deveco-cli) 完成本地构建与自检（`devecocli build` 打 release `.app`、`devecocli verify appanalyzer` 做包体预检、`devecocli ui screenshot` 截真机/模拟器运行图），也可直接使用 DevEco Studio、Flutter/RN/uni-app 构建工具或用户已有的 `.app`/素材；③ 传包编译（上一版审核中先 `upload file` 预传，可编辑时 `upload file --bind-package` 或 `upload bind`）；④ `app show` 查现状，发新版通常只需 `app language-update` 更新 `newFeatures`，首次上架先 `app categories --query` 查准确分类 ID 再按序执行：托管隐私政策先查 `app privacy-list`，无现成协议时直接 `app privacy-create --app-name ... --company ... --brief ... --email ... --bind` 免浏览器创建、生成托管链接并绑定（或改用自托管外链 `privacyPolicy`）→ `app update`（含分类/国家/AI 声明/备案等）→ `app age-rating`（轻量扫工程，无特征默认填否）→ `language-update`/`file-update`（含截图与电子版权/代理证书）/`required-qualifications --tag-id`（无 `pac.json5` 时仅首次上架需在 AGC 版本页确认一次「隐私标签信息录入 → 否」；缺少主体/邮箱、外部素材或资质时一次性提示用户）；⑤ `release check` 通过后再 `release submit`，最后回查 `release status` 汇总结果。
 - “替我提交这个版本审核。” 目标明确后走下方提交流程。“帮我看看”“检查一下”只授权查询。

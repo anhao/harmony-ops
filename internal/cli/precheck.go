@@ -29,14 +29,17 @@ func precheckCommand() *cobra.Command {
 		Use:   "precheck",
 		Short: "Run an offline-first review-risk precheck before AppGallery submission",
 		Long: "Run a read-only precheck that combines local HarmonyOS project inspection, privacy/PAC and " +
-			"signing safety checks, ArkUI interaction anti-patterns, device-test evidence and optional " +
-			"AppGallery status/store-copy checks.\n\n" +
+			"signing safety checks, ArkUI interaction anti-patterns, optional device-test evidence and " +
+			"optional AppGallery status/store-copy checks.\n\n" +
 			"Offline by default. Use --online to add read-only Huawei Connect API checks. " +
-			"Use --evidence <file> (or docs/review-evidence.json) to declare tested scenarios and concrete " +
-			"differentiated capabilities. --strict also fails on warnings.\n\n" +
+			"Device evidence is optional and skipped by default. Pass --evidence <file>, --require-evidence " +
+			"or --scenario <id> to inspect a local evidence file; docs/review-evidence.json is discovered " +
+			"automatically when present in evidence mode. --strict also fails on warnings.\n\n" +
+			"On failure the JSON report is written to stdout and an error object is written to stderr. " +
+			"Do not merge stderr into a stdout JSON parser.\n\n" +
 			"Examples:\n" +
 			"  harmony-ops precheck\n" +
-			"  harmony-ops precheck --require-evidence --scenario add-subscription-empty --scenario add-subscription-after-demo\n" +
+			"  harmony-ops precheck --require-evidence --scenario login-flow --scenario core-create-flow\n" +
 			"  harmony-ops precheck --online --app-id APP_ID --strict\n" +
 			"  harmony-ops precheck --evidence docs/review-evidence.json --require-evidence",
 		Args: cobra.NoArgs,
@@ -89,7 +92,7 @@ func precheckCommand() *cobra.Command {
 	}
 
 	f := cmd.Flags()
-	f.StringVar(&evidencePath, "evidence", "", "device acceptance evidence JSON (default: docs/review-evidence.json when present)")
+	f.StringVar(&evidencePath, "evidence", "", "device acceptance evidence JSON; in evidence mode docs/review-evidence.json is used automatically when present")
 	f.BoolVar(&requireEvidence, "require-evidence", false, "require valid device acceptance evidence and differentiated capability notes")
 	f.StringArrayVar(&requiredScenarios, "scenario", nil, "required evidence scenario id; repeatable, all must be pass")
 	f.DurationVar(&maxEvidenceAge, "max-evidence-age", 30*24*time.Hour, "maximum accepted age of device acceptance evidence")
@@ -179,7 +182,7 @@ func appendOnlinePrechecks(cmd *cobra.Command, report *precheck.Report, appID st
 	online["onlineVersionName"] = resp.AppInfo.OnShelfVersionNumber
 	online["storeCopySummary"] = summary
 	report.Online = online
-	report.AddCheck(CheckOnlineStoreCopy(resp.AppInfo.VersionNumber, resp.Languages))
+	report.AddCheck(CheckOnlineStoreCopy(resp.AppInfo.VersionNumber, resp.AppInfo.OnShelfVersionNumber, resp.Languages))
 	report.AddCheck(CheckOnlinePrivacyPolicy(resp.AppInfo.PrivacyPolicy, resp.AppInfo.PrivacyAgreementID))
 	return nil
 }
@@ -235,7 +238,7 @@ func CheckForOnlineState(label string, releaseType int) precheck.Check {
 	}
 }
 
-func CheckOnlineStoreCopy(versionName string, languages []StoreLanguage) precheck.Check {
+func CheckOnlineStoreCopy(currentVersion, onShelfVersion string, languages []StoreLanguage) precheck.Check {
 	if len(languages) == 0 {
 		return precheck.Check{
 			ID:             "store.copy",
@@ -246,7 +249,7 @@ func CheckOnlineStoreCopy(versionName string, languages []StoreLanguage) prechec
 		}
 	}
 	var missing []string
-	var versionMissing []string
+	var stale []string
 	for _, language := range languages {
 		label := language.Lang
 		if label == "" {
@@ -257,8 +260,12 @@ func CheckOnlineStoreCopy(versionName string, languages []StoreLanguage) prechec
 			missing = append(missing, label)
 			continue
 		}
-		if versionName != "" && !strings.Contains(features, versionName) {
-			versionMissing = append(versionMissing, label)
+		if currentVersion != "" && onShelfVersion != "" && currentVersion != onShelfVersion {
+			mentionsCurrent := containsVersionReference(features, currentVersion)
+			mentionsOnShelf := containsVersionReference(features, onShelfVersion)
+			if mentionsOnShelf && !mentionsCurrent {
+				stale = append(stale, label)
+			}
 		}
 	}
 	if len(missing) > 0 {
@@ -271,23 +278,61 @@ func CheckOnlineStoreCopy(versionName string, languages []StoreLanguage) prechec
 			Recommendation: "Update newFeatures with 'harmony-ops app language-update' before submission.",
 		}
 	}
-	if len(versionMissing) > 0 {
+	if len(stale) > 0 {
 		return precheck.Check{
 			ID:             "store.copy",
 			Category:       "store",
 			Status:         precheck.StatusWarn,
-			Title:          "Release notes do not mention the current version",
-			Detail:         fmt.Sprintf("%s (target version %s)", strings.Join(versionMissing, ", "), versionName),
-			Recommendation: "Confirm the release-notes text matches this build and call out the fixed review issues.",
+			Title:          "Some store release notes still reference the previous on-shelf version",
+			Detail:         fmt.Sprintf("%s (on-shelf %s, target %s)", strings.Join(stale, ", "), onShelfVersion, currentVersion),
+			Recommendation: "Confirm the release-notes text describes this build and update it with 'harmony-ops app language-update' when needed.",
 		}
 	}
 	return precheck.Check{
 		ID:       "store.copy",
 		Category: "store",
 		Status:   precheck.StatusPass,
-		Title:    "Store release notes are present and reference the current version",
+		Title:    "Store release notes are present",
 		Detail:   fmt.Sprintf("%d language(s)", len(languages)),
 	}
+}
+
+func containsVersionReference(text, version string) bool {
+	version = strings.TrimSpace(version)
+	if version == "" {
+		return false
+	}
+	for offset := 0; offset+len(version) <= len(text); {
+		index := strings.Index(text[offset:], version)
+		if index < 0 {
+			return false
+		}
+		index += offset
+		after := index + len(version)
+		if validVersionStart(text, index) && (after == len(text) || !isVersionBoundaryByte(text[after])) {
+			return true
+		}
+		offset = index + 1
+	}
+	return false
+}
+
+func validVersionStart(text string, index int) bool {
+	if index == 0 {
+		return true
+	}
+	previous := text[index-1]
+	if (previous == 'v' || previous == 'V') && (index == 1 || !isVersionBoundaryByte(text[index-2])) {
+		return true
+	}
+	return !isVersionBoundaryByte(previous)
+}
+
+func isVersionBoundaryByte(value byte) bool {
+	return value == '.' ||
+		(value >= '0' && value <= '9') ||
+		(value >= 'a' && value <= 'z') ||
+		(value >= 'A' && value <= 'Z')
 }
 
 func CheckOnlinePrivacyPolicy(privacyPolicy, privacyAgreementID string) precheck.Check {

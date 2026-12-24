@@ -38,11 +38,11 @@ func writePrecheckProject(t *testing.T) string {
   "testedAt": "2026-12-22T08:00:00Z",
   "device": {"model": "test-device", "os": "HarmonyOS 7.0.0", "api": "26"},
   "positioning": {
-    "oneLine": "Offline subscription companion",
-    "uniqueCapabilities": ["cost-per-use insight", "cancellation playbooks"]
+    "oneLine": "Offline field inspection companion",
+    "uniqueCapabilities": ["home widget quick capture", "offline conflict recovery"]
   },
   "scenarios": [
-    {"id": "add-subscription", "status": "pass", "expected": "sheet opens", "actual": "sheet opened"}
+    {"id": "login-flow", "status": "pass", "expected": "home appears", "actual": "home appeared"}
   ]
 }`)
 	return root
@@ -64,7 +64,7 @@ func TestPrecheckCommandOfflineAndEvidenceGate(t *testing.T) {
 	t.Chdir(root)
 	t.Setenv("HOME", t.TempDir())
 
-	out, err := runPrecheckCLI(t, "--require-evidence", "--scenario", "add-subscription")
+	out, err := runPrecheckCLI(t, "--require-evidence", "--scenario", "login-flow")
 	if err != nil {
 		t.Fatalf("clean precheck should succeed with warnings allowed: %v\n%s", err, out)
 	}
@@ -120,13 +120,31 @@ func TestOnlinePrecheckHelpers(t *testing.T) {
 	if underReview.Status != precheck.StatusSkip {
 		t.Fatalf("under-review version should not be submitted again: %+v", underReview)
 	}
-	store := CheckOnlineStoreCopy("1.0.1", []StoreLanguage{
-		{Lang: "zh-CN", NewFeatures: "1.0.1 修复新增订阅无响应，并增加年化成本与退订指南"},
+	store := CheckOnlineStoreCopy("1.0.1", "1.0.0", []StoreLanguage{
+		{Lang: "zh-CN", NewFeatures: "V1.0.1 修复主流程无响应并优化交互"},
 	})
 	if store.Status != precheck.StatusPass {
 		t.Fatalf("matching store copy should pass: %+v", store)
 	}
-	empty := CheckOnlineStoreCopy("1.0.1", []StoreLanguage{{Lang: "zh-CN"}})
+	genericNotes := CheckOnlineStoreCopy("1.0.1", "1.0.0", []StoreLanguage{
+		{Lang: "zh-CN", NewFeatures: "修复已知问题，优化交互体验"},
+	})
+	if genericNotes.Status != precheck.StatusPass {
+		t.Fatalf("release notes without a version number should pass: %+v", genericNotes)
+	}
+	stale := CheckOnlineStoreCopy("1.0.1", "1.0.0", []StoreLanguage{
+		{Lang: "zh-CN", NewFeatures: "V1.0.0 修复已知问题"},
+	})
+	if stale.Status != precheck.StatusWarn {
+		t.Fatalf("release notes that explicitly reference only the on-shelf version should warn: %+v", stale)
+	}
+	notStale := CheckOnlineStoreCopy("1.0.1", "1.0.0", []StoreLanguage{
+		{Lang: "zh-CN", NewFeatures: "11.0.0 配套说明"},
+	})
+	if notStale.Status != precheck.StatusPass {
+		t.Fatalf("version matching must respect token boundaries: %+v", notStale)
+	}
+	empty := CheckOnlineStoreCopy("1.0.1", "1.0.0", []StoreLanguage{{Lang: "zh-CN"}})
 	if empty.Status != precheck.StatusWarn {
 		t.Fatalf("empty release notes should warn: %+v", empty)
 	}

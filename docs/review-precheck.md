@@ -1,6 +1,6 @@
 # 审核风险智能预检
 
-`harmony-ops precheck` 是提交 AppGallery 前的只读早期预警。它把本地工程结构、隐私清单、签名材料、常见 ArkUI 交互反模式、设备测试源、真机验收证据和产品差异化说明汇总为一个 JSON 报告，帮助团队在传包前发现可复现问题。
+`harmony-ops precheck` 是提交 AppGallery 前的只读早期预警。它把本地工程结构、隐私清单、签名配置风险、常见 ArkUI 交互反模式和设备测试源汇总为一个 JSON 报告；如团队已有真机验收记录，也可选择合并证据与差异化能力说明。
 
 它**不能替代华为审核**，也不能证明应用已通过真机测试。静态扫描无法判断界面是否美观、业务是否完整或所有运行时分支是否正常；功能类拒审仍必须在目标设备和目标系统上执行真实场景。
 
@@ -12,10 +12,10 @@
 # 默认离线、只读
 harmony-ops precheck
 
-# 功能类整改后要求指定真机场景与差异化能力证据
+# 可选：要求指定真机场景与差异化能力证据
 harmony-ops precheck --require-evidence \
-  --scenario add-subscription-empty \
-  --scenario add-subscription-after-demo
+  --scenario login-flow \
+  --scenario core-create-flow
 
 # 合并只读 AGC 版本状态与商店更新文案，并把警告作为阻断
 harmony-ops precheck --online --strict
@@ -25,7 +25,7 @@ harmony-ops precheck --online --strict
 
 | 参数 | 作用 |
 |---|---|
-| `--evidence <file>` | 指定验收证据 JSON；默认读取 `docs/review-evidence.json` |
+| `--evidence <file>` | 指定验收证据 JSON；证据模式下未指定时尝试读取 `docs/review-evidence.json` |
 | `--require-evidence` | 要求新鲜、完整的设备证据和至少两项差异化能力 |
 | `--scenario <id>` | 要求指定场景存在且 `status=pass`，可重复 |
 | `--max-evidence-age 720h` | 设置证据最长时效，默认 30 天 |
@@ -33,7 +33,9 @@ harmony-ops precheck --online --strict
 | `--online` | 只读补充当前商用版本状态和 `newFeatures`，不调用提交或更新接口 |
 | `--app-id <id>` | 指定在线检查使用的应用 ID；默认读取项目配置 |
 
-成功时向 stdout 输出 JSON。报告包含 `status`、0–100 `score`、`summary`、`project` 和逐项 `checks`。`fail` 会返回非零退出；`--strict` 下 `warn` 也会返回非零。
+未传 `--evidence`、`--require-evidence` 或 `--scenario` 时，证据检查保持 `skip`，不扣分，也不会把团队私有的 `docs/review-evidence.json` 自动纳入默认或 `--strict` 门禁。
+
+成功时向 stdout 输出 JSON。报告包含 `status`、0–100 `score`、`summary`、`project` 和逐项 `checks`。`fail` 会返回非零退出；`--strict` 下 `warn` 也会返回非零。失败时 stdout 仍保留完整报告，stderr 另写一段 `{"error":"..."}`；解析 JSON 时不要把 `2>&1` 合并到同一输出流。
 
 ## 检查项
 
@@ -42,17 +44,17 @@ harmony-ops precheck --online --strict
 | `project.identity` / `project.modules` | 确认包名、版本和主模块清单可读 |
 | `privacy.permissions` / `privacy.sensitive_permissions` | 提示需要解释和隐私披露的敏感权限 |
 | `privacy.offline_claim_conflict` | 发现文档宣称零联网但清单声明 `INTERNET` 的矛盾 |
-| `privacy.pac_manifest` / `privacy.special_api_manifest` | 校验 `pac.json5`，发现特殊 API 缺少声明 |
-| `security.signing_material` | 阻止提交到仓库的签名配置或密码字段 |
+| `privacy.pac_manifest` / `privacy.special_api_manifest` | 校验 `pac.json5`；按词法与成员访问检测特殊 API，注释、字符串和普通标识不会误报；依赖导入上下文的模糊命中降级为 `warn` |
+| `security.signing_material` | 入库的签名配置或密码字段判 `fail`；仅本地未跟踪的常规签名配置判 `warn` |
 | `security.harmony_ops_ignore` | 检查本地 `.harmony-ops` 是否已忽略 |
-| `package.app_outer_signature` | 发现缺少官方外层签名块的 `.app`，避免只签内层 HAP 后 AGC 编译 `991` |
+| `package.app_outer_signature` | 流式读取 ZIP EOCD 与中央目录偏移，只检查 `.app` 外层签名块，避免大包整文件读入内存，也避免被内层已签 HAP 误导 |
 | `interaction.chained_bind_sheet` | 发现同一组件链绑定多个 `bindSheet`，避免前一个入口看似无响应 |
-| `testing.device_source` | 检查是否至少保留一份 `ohosTest` 真机 UI 回归源 |
+| `testing.device_source` | 检查是否至少保留一份本工程 `ohosTest` 真机 UI 回归源；跳过 `build`、`oh_modules`、`node_modules` 等目录 |
 | `evidence.device_acceptance` / `evidence.scenarios` | 检查证据时效、场景结果和预期/实际记录 |
 | `evidence.required_scenarios` | 强制覆盖本次拒审涉及的关键场景 |
 | `evidence.device_context` | 检查设备型号、HarmonyOS 版本和 API 级别 |
 | `product.differentiation` | 要求记录至少两项超出简单记录列表的用户可见能力 |
-| `online.version_state` / `store.copy` / `online.privacy_policy` | 只读核对版本状态、商店更新说明以及 AGC 是否已绑定隐私政策 URL |
+| `online.version_state` / `store.copy` / `online.privacy_policy` | 只读核对版本状态、商店更新说明以及 AGC 是否已绑定隐私政策 URL；更新说明为空或明确只停留在旧在架版本时提示 `warn`，不强制正文包含版本号 |
 
 ## 真机证据格式
 
@@ -68,18 +70,18 @@ harmony-ops precheck --online --strict
     "api": "26"
   },
   "positioning": {
-    "oneLine": "一句话说明产品定位",
+    "oneLine": "面向离线场景的现场巡检记录工具",
     "uniqueCapabilities": [
-      "端侧识单与本地隐私边界",
-      "按次成本、续费时间轴与离线退订指南"
+      "桌面卡片直接进入最近任务",
+      "离线冲突合并与可恢复撤销"
     ]
   },
   "scenarios": [
     {
-      "id": "add-subscription-empty",
+      "id": "login-flow",
       "status": "pass",
-      "expected": "空态点击添加订阅后打开新增表单",
-      "actual": "点击后新增表单出现，关闭按钮可返回首页",
+      "expected": "完成登录后进入首页",
+      "actual": "登录完成后首页出现，返回键行为正常",
       "evidence": "执行日志或脱敏截图位置"
     }
   ]
@@ -100,6 +102,8 @@ harmony-ops precheck --online --strict
 
 - 预检不修改工程、不签名、不上传、不提审。
 - 静态交互规则是模式检测，不是完整 ArkUI 运行时分析；出现 `pass` 仍要执行 `ohosTest` 或人工真机回归。
-- 权限、PAC 和签名检查只能发现清单层风险，不能替代法务、隐私和账号权限评审。
+- 权限、PAC 和签名检查只能发现清单或静态层风险，不能替代法务、隐私和账号权限评审。
+- 特殊 API 扫描不解析 ArkTS 类型系统；模糊成员访问只会提示复核，不会直接阻断。
+- `.app` 外层签名检查只校验容器签名块位置与 magic，不验证证书链、签名有效性或 AGC 编译结果。
 - 在线检查只读，不保证 AGC 状态实时覆盖全部审核问题工单；仍应使用 `release status`、`app issues` 和 `release check` 交叉核对。
 - 华为最终审核标准可能变化；报告应作为整改清单，而不是上架保证。

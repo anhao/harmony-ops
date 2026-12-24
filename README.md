@@ -25,7 +25,7 @@
 | 功能模块 | 命令组 | 核心能力 | 鉴权凭证 |
 |---|---|---|---|
 | **环境与工程体检** | `doctor` | 一键只读检查工程框架、包名、凭证有效性、默认证书与 Profile 有效期预警、Keystore 与 Skill 状态；`--verify` 做在线连通性探测 | 本地 / 可选在线 |
-| **审核风险预检** | `precheck` | 离线检查工程与 PAC/权限、签名材料、`.app` 外层签名块、ArkUI 链式弹层冲突、设备测试源、真机验收证据与差异化能力；`--strict` 将警告升级为阻断，`--online` 合并版本状态、商店更新文案和隐私政策绑定状态 | 本地 / 可选在线 |
+| **审核风险预检** | `precheck` | 离线检查工程与 PAC/权限、签名配置风险、`.app` 外层签名块、ArkUI 链式弹层冲突和设备测试源；可选读取真机验收证据与差异化能力；`--strict` 将警告升级为阻断，`--online` 合并版本状态、商店更新文案和隐私政策绑定状态 | 本地 / 可选在线 |
 | **应用与商店资料** | `app` | 列出应用（`list`）、包名查 App ID（`resolve`）、快捷建应用（`create`）、**内置华为官方分类 ID 查询**（`categories`）、基础资料与文案截图、**免浏览器创建并绑定托管隐私政策**（`privacy-create`）、**`pac.json5` 隐私清单生成与离线校验**（`pac-init` / `pac-check`）、**免浏览器年龄分级**（`age-rating`，内置 41 题中文应用问卷）、按标签查资质（`required-qualifications --tag-id`）、**审拒问题工单**（`issues`）、预约/分阶段、撤审、下架 | Service Account / API Client（年龄分级仅 API Client） |
 | **版本状态与提审** | `release` | 查各版本状态（`status`）、**只读提审前检查**（`check`）、校验后安全提交商用审核（`submit`，支持预约与分阶段） | Service Account / API Client |
 | **传包与素材上传** | `upload` | 上传商用 `.app` 包/测试包/商店素材；`upload file` 预传自动暂存记录（`upload list` / `upload prune`）；`upload bind` 与 `upload file --bind-package`（支持 `--reuse-staged` 防重传）复用 `objectId` 关联版本并轮询编译结果 | Service Account / API Client |
@@ -172,16 +172,16 @@ harmony-ops config set app-id APP_ID    # 绑定当前工程默认 App ID
 # 离线扫描：不需要凭证，不签名、不上传
 harmony-ops precheck
 
-# 要求真机验收证据：关键场景全部状态为 pass，且至少记录两项差异化能力
+# 可选：要求本地真机验收证据，关键场景全部状态为 pass
 harmony-ops precheck --require-evidence \
-  --scenario add-subscription-empty \
-  --scenario add-subscription-after-demo
+  --scenario login-flow \
+  --scenario core-create-flow
 
 # 补充只读 AGC 状态和商店更新文案；警告也作为非零退出
 harmony-ops precheck --online --strict
 ```
 
-预检输出 JSON，逐项给出 `pass`/`warn`/`fail`、证据位置与整改建议，并计算 0–100 的 readiness score。它不替代华为审核，也不会修改工程或提交版本。真机证据格式与边界见[审核预检指南](docs/review-precheck.md)。
+预检输出 JSON，逐项给出 `pass`/`warn`/`fail`/`skip`、证据位置与整改建议，并计算 0–100 的 readiness score。未传 `--evidence`、`--require-evidence` 或 `--scenario` 时，团队成员私有的验收证据检查默认 `skip`；它不替代华为审核，也不会修改工程或提交版本。真机证据格式与边界见[审核预检指南](docs/review-precheck.md)。
 
 ### 查询状态、审拒排查与运营报表
 
