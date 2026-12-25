@@ -1,5 +1,9 @@
 # Harmony Ops
 
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/anhao/harmony-ops?label=Release)](https://atomgit.com/qq_15502821/harmony-ops/releases)
+[![AtomGit](https://img.shields.io/badge/AtomGit-qq__15502821%2Fharmony--ops-orange)](https://atomgit.com/qq_15502821/harmony-ops)
+
 面向 AI Agent 与开发者的 **华为应用市场（AppGallery Connect / AGC）鸿蒙应用与元服务上架运营 CLI**，以单文件可执行程序分发，内置完整 AI Skill，无需安装 Go。
 
 - **多框架工程自动识别**：开箱兼容原生 ArkTS / DevEco（`AppScope/app.json5`）、Flutter（`ohos/`）、React Native（`harmony/`）、uni-app（`manifest.json` / `harmony-configs/`）及自定义多仓库子目录。
@@ -286,4 +290,4 @@ python3 scripts/package.py v0.1.0
 
 打包命令在 `dist/v0.1.0/` 下生成 7 个平台单文件包（`darwin`/`linux`/`ohos` `.tar.gz`、`windows` `.zip`），通过内置纯 Python 自签名脚本 `scripts/ohos_selfsign.py`（也可通过 `BINARY_SIGN_TOOL` / `--sign-tool` 指定官方 `binary-sign-tool`）跨平台自动产出带 `.codesign` 签名的 `harmony-ops-<tag>-ohos-arm64.tar.gz`，同时生成 `SHA256SUMS` 与 Homebrew Formula `harmony-ops.rb`。发布时在 GitHub 与 AtomGit 上传相同标签的全部平台包（含 `ohos-arm64`）和 `SHA256SUMS`，并将 `harmony-ops.rb` 同步到 `anhao/homebrew-tap` 仓库。鸿蒙 PC 签名说明见 [docs/harmonyos-pc.md](docs/harmonyos-pc.md)。
 
-[Skill 入口](skills/harmony-ops/SKILL.md) · [新手配置指南](docs/first-use.md) · [鸿蒙 PC 兼容说明](docs/harmonyos-pc.md) · [接口分析](docs/connect-api.md) · [验证范围](docs/verification.md)
+[Skill 入口](skills/harmony-ops/SKILL.md) · [新手配置指南](docs/first-use.md) · [鸿蒙 PC 兼容说明](docs/harmonyos-pc.md) · [贡献指南](CONTRIBUTING.md) · [变更日志](CHANGELOG.md) · [接口分析](docs/connect-api.md) · [验证范围](docs/verification.md)
