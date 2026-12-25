@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+---
+
+## [v0.4.3] - 2026-12-25
+
 ### Added
 - **受限权限使用场景视频一步上传与绑定（`app permission-video`）**：新增 `harmony-ops app permission-video`，支持 `--list` 只读查看当前版本检测到的隐私/受限 ACL 权限及设备范围、一步完成本地 MP4/MOV（≤500MB）格式校验 + OBS 上传 + `packagePermissionIntroVideoList` 绑定（支持 `--device phone,tablet,pc`、`--object-id` 复用与 `--dry-run` 预演），并在 Skill 文档中补充实测工作流与 `app show` 缓存坑说明。
 - **提交前审核风险预检（`precheck`）**：新增离线优先、只读的 `harmony-ops precheck` 命令及[审核预检指南](docs/review-precheck.md)，支持检测工程清单与权限/离线声明冲突、`pac.json5` 与特殊 API 词法扫描、Git 追踪的签名配置风险、`.app` 外层签名块（流式 ZIP/ZIP64 EOCD 校验，防 AGC 编译 `errorCode=991`）、ArkUI 链式 `.bindSheet` 交互反模式、`ohosTest` 设备测试源，以及可选的真机验收证据（`--evidence` / `--require-evidence` / `--scenario`）、只读在线 AGC 版本状态/更新文案/隐私政策绑定核查（`--online`）与严格模式阻断（`--strict`）（GitHub PR #1，感谢 `@hu-qi`）。
@@ -113,7 +117,8 @@
 
 ---
 
-[Unreleased]: https://atomgit.com/qq_15502821/harmony-ops/compare/v0.4.2...main
+[Unreleased]: https://atomgit.com/qq_15502821/harmony-ops/compare/v0.4.3...main
+[v0.4.3]: https://atomgit.com/qq_15502821/harmony-ops/releases/tag/v0.4.3
 [v0.4.2]: https://atomgit.com/qq_15502821/harmony-ops/releases/tag/v0.4.2
 [v0.4.1]: https://atomgit.com/qq_15502821/harmony-ops/releases/tag/v0.4.1
 [v0.4.0]: https://atomgit.com/qq_15502821/harmony-ops/releases/tag/v0.4.0
