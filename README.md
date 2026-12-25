@@ -1,10 +1,17 @@
-# Harmony Ops
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-dark.svg">
+    <img src="docs/brand/logo.svg" alt="Harmony Ops" width="420">
+  </picture>
+</h1>
 
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/anhao/harmony-ops?label=Release)](https://atomgit.com/qq_15502821/harmony-ops/releases)
-[![AtomGit](https://img.shields.io/badge/AtomGit-qq__15502821%2Fharmony--ops-orange)](https://atomgit.com/qq_15502821/harmony-ops)
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue.svg" alt="License: Apache-2.0"></a>
+  <a href="https://atomgit.com/qq_15502821/harmony-ops/releases"><img src="https://img.shields.io/github/v/release/anhao/harmony-ops?label=Release" alt="Release"></a>
+  <a href="https://atomgit.com/qq_15502821/harmony-ops"><img src="https://img.shields.io/badge/AtomGit-qq__15502821%2Fharmony--ops-orange" alt="AtomGit"></a>
+</p>
 
-面向 AI Agent 与开发者的 **华为应用市场（AppGallery Connect / AGC）鸿蒙应用与元服务上架运营 CLI**，以单文件可执行程序分发，内置完整 AI Skill，无需安装 Go。
+**Harmony Ops** 是面向 AI Agent 和开发者的命令行工具（CLI），可通过华为 AppGallery Connect（AGC）在华为应用市场发布和运营鸿蒙应用与元服务。工具以单个可执行文件分发，内置完整 AI Skill，无需安装 Go。
 
 - **多框架工程自动识别**：开箱兼容原生 ArkTS / DevEco（`AppScope/app.json5`）、Flutter（`ohos/`）、React Native（`harmony/`）、uni-app（`manifest.json` / `harmony-configs/`）及自定义多仓库子目录。
 - **审核风险智能预检**：提交前统一检查隐私/PAC、权限与离线声明冲突、签名材料泄露、ArkUI 交互反模式、真机验收证据和差异化能力声明；加 `--online` 再合并 AGC 版本状态与商店更新文案。
