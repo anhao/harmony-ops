@@ -20,7 +20,7 @@ description: 华为应用市场（AppGallery/AGC）鸿蒙应用与元服务的�
 | 查看上架文案（应用名/简介/更新说明） | `app store-copy [--lang zh-CN]`（只读、精简输出；`--app-desc` 才带长描述）；`release check` 的 `storeCopy`/`storeCopySummary` |
 | 下载、用户、安装失败、元服务报表 | `reports read --kind downloads|users|failures|fa` |
 | 生产证书、Developer ID 证书与签名 Profile | `cert list|ensure [--type release|developer-id]`、`cert set-default`、`provision profiles|profile-create|profile-fetch|acl-eligible|acl-apply|acl-status|acl-approved` |
-| 传包编译、预传复用、商店文案/封面/资质/隐私/年龄分级 | `upload file [--bind-package] [--reuse-staged]`、`upload list|bind|prune`、`app update|language-update|file-update|privacy-create|pac-init|pac-check|age-rating|required-qualifications` |
+| 传包编译、预传复用、商店文案/封面/资质/隐私/权限视频/年龄分级 | `upload file [--bind-package] [--reuse-staged]`、`upload list|bind|prune`、`app update|language-update|file-update|permission-video|privacy-create|pac-init|pac-check|age-rating|required-qualifications` |
 | 评论质量、内测、域名、商品、游戏 | `comments list|ratings|show|reply`、`reports crash-trend|upload-symbols`、`testing`、`domain`、`products`、`assets`、`game`（见[专项操作](references/operations.md)） |
 | 鸿蒙官方开发/上架文档检索（免凭证） | `knowledge search <关键词>`、`knowledge doc <parent>`、`knowledge llms`、`knowledge mcp-config`（直连华为官方 Knowledge MCP 与 `llms.txt`） |
 | 安装配套开发 CLI（deveco-cli / matrix-cli） | 由 AI 直接替用户执行 npm 安装；遇网络（registry 超时/404）或权限（EACCES/sudo）问题时按[配套 CLI 安装指南](references/tools-install.md)处理，安装后用 `--version` 验证 |

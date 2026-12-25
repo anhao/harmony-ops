@@ -12,6 +12,7 @@
 | 高层工作流命令没有 `ret` 包装 | 如 `doctor`、`cert ensure`、`upload file/bind`、`release check/submit`、`provision profile-fetch` 等，以退出码 `0` 及结构化 JSON 字段为准，失败时错误输出到 `stderr` |
 | 上传后版本页无记录 | 可能只执行了 `upload file`（仅传到 OBS、未加 `--bind-package`）。核对回执中的 `package.packageId` 与 `package.compileState`，或用 `upload list` 查看本地暂存并通过 `upload bind` 复用 `objectId` 关联版本与轮询编译（华为 `compile-status` 中 `0` = 编译成功、`1` = 解析/编译中、其余 = 失败） |
 | 批量接口单条带独立错误码 | 外层 `ret.code == 0` 时仍须逐条检查子项（如域名配置 `domain update`、商品批量操作单条带 `errorCode`/`errorMsg`），不要只看总码 |
+| `permission-video` / `file-update` 绑定权限视频后 `app show` 仍显旧值 | 华为实测行为：通过 `app permission-video` 或 `app file-update`（`packagePermissionIntroVideoList`）绑定受限权限使用场景视频返回 `ret.code == 0` 后，AGC 网页版本页已立即生效，但 `app show` 的 `appInfo.aclPermission[].videoObjectId` 不会同步刷新；勿误判为绑定失败而反复重传 |
 
 ## 2. 时间戳换算
 

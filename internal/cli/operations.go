@@ -272,15 +272,16 @@ func addOperations(root *cobra.Command) {
 		}
 		if op.Group == "app" && op.Name == "file-update" {
 			cmd.Long += "\n\nCommon file objectId fields (upload files first via 'harmony-ops upload file --file <path>'):\n" +
-				"  appIconList          : localized app icons by lang/deviceType\n" +
-				"  screenShotList       : localized store screenshots by lang/deviceType (order preserved)\n" +
-				"  introVideoList       : intro video + poster objectId pairs\n" +
-				"  rcmdVideoList        : promo video + poster objectId pairs\n" +
-				"  rcmdPicList          : promo graphics\n" +
-				"  elecCertificate      : electronic copyright certificate PDF objectId\n" +
-				"  certificateList      : copyright or agency authorization certificate objectId array (max 10)\n" +
-				"  publicationList      : publication/ISBN proof objectId array (max 10)\n" +
-				"  otherCertificatesURL : zip archive objectId of other authorization materials (max 200MB)"
+				"  appIconList                     : localized app icons by lang/deviceType\n" +
+				"  screenShotList                  : localized store screenshots by lang/deviceType (order preserved)\n" +
+				"  introVideoList                  : intro video + poster objectId pairs\n" +
+				"  rcmdVideoList                   : promo video + poster objectId pairs\n" +
+				"  rcmdPicList                     : promo graphics\n" +
+				"  packagePermissionIntroVideoList : restricted-permission usage scenario videos (prefer 'harmony-ops app permission-video')\n" +
+				"  elecCertificate                 : electronic copyright certificate PDF objectId\n" +
+				"  certificateList                 : copyright or agency authorization certificate objectId array (max 10)\n" +
+				"  publicationList                 : publication/ISBN proof objectId array (max 10)\n" +
+				"  otherCertificatesURL            : zip archive objectId of other authorization materials (max 200MB)"
 		}
 		cmd.Flags().StringVar(&input, "body", "", "JSON or @file.json")
 		cmd.Flags().StringVar(&output, "out", "", "save response in a new private file")
@@ -295,6 +296,7 @@ func addOperations(root *cobra.Command) {
 	addWorkflow("app", appList())
 	addWorkflow("app", appCategoriesCommand())
 	addWorkflow("app", appPrivacyCreateCommand())
+	addWorkflow("app", appPermissionVideoCommand())
 	addWorkflow("app", appPacInitCommand())
 	addWorkflow("app", appPacCheckCommand())
 	addWorkflow("provision", profileFetch())

@@ -21,6 +21,7 @@
 - 更新已有语言的商店描述用 `harmony-ops app language-update --app-id APP_ID --body @language.json`。正文中 `lang` 指定语言（如 `zh-CN`），`appDesc` 是详细描述，`briefInfo` 是一句话简介，`newFeatures` 是版本更新说明。升级版本时填写 `newFeatures`。
 - 上传图片用 `harmony-ops upload file --app-id APP_ID --file 图片路径`，从回执取 `file.objectId`。用 `app file-update` 按目标语言和设备关联素材。用户说“封面”时先看用途：商店首图按截图顺序放在 `screenShotList`，应用图标用 `appIconList`，推荐图用 `rcmdPicList`。更换首图时保留其他要展示的截图及其顺序。
 - 视频封面在华为称“海报”。介绍视频使用 `introVideoList`，推荐视频使用 `rcmdVideoList`，在相应 `fileInfoList` 的 `objectIdList` 中按“视频、对应海报”的顺序成对传入。仅替换海报时先确认对应的视频对象。实际用途不明确时，先确认用户要改哪个展示位置。[更新应用文件信息](https://developer.huawei.com/consumer/cn/doc/app/agc-help-publish-api-app-file-info-update-0000002236041430/) · [文件顺序与设备字段](https://developer.huawei.com/consumer/cn/doc/app/agc-help-publish-api-data-fileinfo-0000002236041466/)
+- **受限权限使用场景视频（版本提审页「应用隐私说明 → 使用场景视频」）**：优先使用一步工作流 `harmony-ops app permission-video`。先用 `app permission-video --list` 查看当前版本检测到的受限 ACL 权限（`restricted=true`）与设备范围；再执行 `app permission-video --permission <权限名> --file <demo.mp4> [--device phone,tablet,pc] [--lang zh-CN]` 一次完成 OBS 上传（MP4/MOV，≤500MB）与 `PUT /api/publish/v3/app-file-info`（`packagePermissionIntroVideoList`）绑定，已有 `objectId` 可用 `--object-id` 复用，预演可加 `--dry-run`。权限描述、设备范围与普通权限使用理由由 AGC 从已上传 `.app` 包的 `module.json5` 自动解析，不通过 API 改写；绑定成功后 `app show` 的 `aclPermission[].videoObjectId` 可能仍显示旧值，但 AGC 网页端已即时生效。
 
 ## 游戏后端接口
 
