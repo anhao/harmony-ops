@@ -6,6 +6,18 @@
 
 ---
 
+## [v0.4.4] - 2026-12-26
+
+### Fixed
+- `skill uninstall --project` 会保留安装时跳过的手工 Skill 目录，避免删除用户自定义的说明和参考文件。
+- `app age-rating` 遇到未启用的子题答案时会停止并提示所需的父题选项。预览和提交共用这一校验。
+- `precheck` 识别设置默认 App ID 时自动生成的 Git 忽略规则，仍会报告已被跟踪或未被忽略的配置文件。
+- `precheck --online` 根据商用版本状态判断是否可提审。已上架、待上架和审核中的版本显示 `skip`，并说明原因。
+- `precheck` 复用 `app pac-check` 的清单解析结果，修复带 UTF-8 BOM 的 `pac.json5` 被误报缺少特殊 API 声明的问题。
+- uni-app 工程尚未生成原生 `app.json5` 时，`doctor` 和 `precheck` 也能识别 `harmony-configs/AppScope/pac.json5`。依赖缺失原生文件的检查会标记为 `skip`。
+
+---
+
 ## [v0.4.3] - 2026-12-25
 
 ### Added
@@ -117,7 +129,8 @@
 
 ---
 
-[Unreleased]: https://atomgit.com/qq_15502821/harmony-ops/compare/v0.4.3...main
+[Unreleased]: https://atomgit.com/qq_15502821/harmony-ops/compare/v0.4.4...main
+[v0.4.4]: https://atomgit.com/qq_15502821/harmony-ops/releases/tag/v0.4.4
 [v0.4.3]: https://atomgit.com/qq_15502821/harmony-ops/releases/tag/v0.4.3
 [v0.4.2]: https://atomgit.com/qq_15502821/harmony-ops/releases/tag/v0.4.2
 [v0.4.1]: https://atomgit.com/qq_15502821/harmony-ops/releases/tag/v0.4.1
