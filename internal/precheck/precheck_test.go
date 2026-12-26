@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"harmony-ops/internal/config"
 )
 
 func writeTestFile(t *testing.T, root, rel, content string) {
@@ -229,6 +231,19 @@ func TestRunFindsChainedBindSheetPrivacyAndSigningRisks(t *testing.T) {
 	}
 }
 
+func TestPACSpecialAPIsWithUTF8BOM(t *testing.T) {
+	root := writeMinimalProject(t)
+	writeTestFile(t, root, "entry/src/main/ets/services/Store.ets", `import { preferences } from '@kit.ArkData'; preferences.getPreferences({}, 'x')`)
+	const manifest = `{specialAPIs: [{apiType: "User preferences APIs", reasons: ["Access preferences data in-app"]}]}`
+	for _, prefix := range []string{"", "\ufeff"} {
+		writeTestFile(t, root, "AppScope/pac.json5", prefix+manifest)
+		report := Run(Options{Root: root})
+		if !hasCheck(report, "privacy.pac_manifest", StatusPass) || !hasCheck(report, "privacy.special_api_manifest", StatusPass) {
+			t.Errorf("prefix %q: declared preferences API must be recognized: %+v", prefix, report.Checks)
+		}
+	}
+}
+
 func TestPACManifestMissingUsedSpecialAPIFails(t *testing.T) {
 	root := writeMinimalProject(t)
 	writeTestFile(t, root, "AppScope/pac.json5", `{
@@ -321,6 +336,35 @@ func TestHarmonyOpsGitignorePatterns(t *testing.T) {
 	if gitignoreMentionsHarmonyOps(root) {
 		t.Fatal("negated ignore rule must not be accepted")
 	}
+}
+
+func TestProjectConfigIgnoreInPrecheck(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	root := writeMinimalProject(t)
+	writeTestFile(t, root, ".gitignore", "build/\n")
+	store := config.Store{ProjectDir: filepath.Join(root, ".harmony-ops")}
+	if _, _, err := store.SetProjectSetting("app-id", "100123456"); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want string) {
+		t.Helper()
+		report := Run(Options{Root: root})
+		if !hasCheck(report, "security.harmony_ops_ignore", want) {
+			t.Fatalf("expected ignore status %s, got %s", want, checkStatus(report, "security.harmony_ops_ignore"))
+		}
+	}
+	check(StatusPass) // No Git repository yet.
+	initGitAndTrack(t, root, "AppScope/app.json5")
+	check(StatusPass)
+	writeTestFile(t, root, ".harmony-ops/local.json", "{}")
+	writeTestFile(t, root, ".harmony-ops/.gitignore", "*\n!local.json\n")
+	check(StatusFail)
+	// Already tracked files remain exposed even after adding a directory rule.
+	if err := exec.Command("git", "-C", root, "add", "--", ".harmony-ops/local.json").Run(); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, root, ".gitignore", "/.harmony-ops/\n")
+	check(StatusFail)
 }
 
 func TestAppPackageRequiresOuterSignature(t *testing.T) {

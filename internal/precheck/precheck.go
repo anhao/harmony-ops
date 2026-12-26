@@ -142,12 +142,29 @@ func Run(opts Options) Report {
 	}
 
 	report.AddCheck(projectCheck(state))
-	appendPermissionChecks(&report, state)
+	if state.uniAppConfigOnly && len(state.modules) == 0 {
+		report.AddCheck(Check{ID: "project.modules", Category: "project", Status: StatusSkip,
+			Title: "The uni-app configuration has no native module manifest"})
+		report.AddCheck(Check{ID: "privacy.permissions", Category: "privacy", Status: StatusSkip,
+			Title: "Permission checks need a native module.json5"})
+	} else {
+		appendPermissionChecks(&report, state)
+	}
 	appendSigningChecks(&report, state)
 	appendPackageChecks(&report, state.info.HarmonyRoot, state.info.Root)
 	appendPACChecks(&report, state)
-	appendInteractionChecks(&report, state.info.Root, state.info.HarmonyRoot)
-	appendTestSourceChecks(&report, state.info.HarmonyRoot)
+	if state.uniAppConfigOnly && !state.hasMainSource {
+		report.AddCheck(Check{ID: "interaction.chained_bind_sheet", Category: "interaction", Status: StatusSkip,
+			Title: "The uni-app configuration has no native main source to inspect"})
+	} else {
+		appendInteractionChecks(&report, state.info.Root, state.info.HarmonyRoot)
+	}
+	if state.uniAppConfigOnly && !state.hasTestDir && !state.hasMainSource {
+		report.AddCheck(Check{ID: "testing.device_source", Category: "testing", Status: StatusSkip,
+			Title: "The uni-app configuration has no native source tree for device tests"})
+	} else {
+		appendTestSourceChecks(&report, state.info.HarmonyRoot)
+	}
 	appendEvidenceChecks(&report, opts, now)
 	report.Finalize()
 	return report

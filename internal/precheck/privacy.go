@@ -12,8 +12,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/titanous/json5"
-
 	"harmony-ops/internal/apps"
 )
 
@@ -176,7 +174,16 @@ func appendPACChecks(report *Report, state projectState) {
 			Title:    "pac.json5 validates against Huawei's bundled schema",
 			Detail:   fmt.Sprintf("%d data label(s), %d special API declaration(s)", res.DataLabelCount, res.SpecialAPICount),
 		})
-		appendSpecialAPIDeclarationCheck(report, state)
+		if state.uniAppConfigOnly && !state.hasMainSource {
+			report.AddCheck(Check{
+				ID:       "privacy.special_api_manifest",
+				Category: "privacy",
+				Status:   StatusSkip,
+				Title:    "No native uni-app source is available to compare against pac.json5",
+			})
+			return
+		}
+		appendSpecialAPIDeclarationCheck(report, state, res.DeclaredSpecialAPIs)
 		return
 	}
 
@@ -226,17 +233,7 @@ func appendPACChecks(report *Report, state projectState) {
 	})
 }
 
-func appendSpecialAPIDeclarationCheck(report *Report, state projectState) {
-	raw, readErr := os.ReadFile(state.info.PACManifestPath)
-	var manifest apps.PACManifest
-	parseErr := json5.Unmarshal(raw, &manifest)
-	declared := map[string]bool{}
-	if readErr == nil && parseErr == nil {
-		for _, api := range manifest.SpecialAPIs {
-			declared[strings.TrimSpace(api.APIType)] = true
-		}
-	}
-
+func appendSpecialAPIDeclarationCheck(report *Report, state projectState, declared map[string]bool) {
 	usage := findSpecialAPIUsage(state.info.HarmonyRoot)
 	missingHigh := usage.missingTypes(declared, specialAPIHigh)
 	missingReview := usage.missingTypes(declared, specialAPIReview)

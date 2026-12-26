@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"harmony-ops/internal/precheck"
+	"harmony-ops/internal/release"
 )
 
 func writePrecheckProject(t *testing.T) string {
@@ -111,15 +112,59 @@ func TestPrecheckCommandFailsOnChainedBindSheet(t *testing.T) {
 	}
 }
 
+func TestOnlineVersionState(t *testing.T) {
+	for _, tc := range []struct {
+		state int
+		label string
+		want  string
+	}{
+		{0, "已上架", precheck.StatusSkip},
+		{1, "上架审核不通过", precheck.StatusWarn},
+		{2, "已下架", precheck.StatusWarn},
+		{3, "待上架或预约上架", precheck.StatusSkip},
+		{4, "审核中", precheck.StatusSkip},
+		{5, "升级审核中", precheck.StatusSkip},
+		{6, "申请下架", precheck.StatusWarn},
+		{7, "草稿", precheck.StatusPass},
+		{8, "升级审核不通过", precheck.StatusWarn},
+		{9, "下架审核不通过", precheck.StatusWarn},
+		{10, "开发者下架", precheck.StatusWarn},
+		{11, "撤销上架", precheck.StatusPass},
+		{12, "预审中", precheck.StatusSkip},
+		{13, "预审不通过", precheck.StatusWarn},
+		{99, "未知", precheck.StatusWarn},
+	} {
+		for _, typ := range []int{1, 7} {
+			check := CheckForOnlineState(release.Version{Type: typ, State: &tc.state, Label: tc.label})
+			if check.ID != "online.version_state" || check.Detail != tc.label || check.Status != tc.want ||
+				strings.Contains(check.Title, "editable for submission") != (tc.want == precheck.StatusPass) {
+				t.Errorf("type %d state %d: expected %s, got %+v", typ, tc.state, tc.want, check)
+			}
+			switch tc.state {
+			case 0:
+				if !strings.Contains(check.Title, "already published") {
+					t.Errorf("published version should be identified: %+v", check)
+				}
+			case 1, 8, 13:
+				if !strings.Contains(check.Recommendation, "Resolve") {
+					t.Errorf("rejected version should include remediation advice: %+v", check)
+				}
+			case 4, 5, 12:
+				if !strings.Contains(check.Recommendation, "monitor") {
+					t.Errorf("under-review version should include monitoring advice: %+v", check)
+				}
+			}
+		}
+	}
+	if check := CheckForOnlineState(release.Version{}); check.Status != precheck.StatusWarn {
+		t.Fatalf("missing version should be a warning: %+v", check)
+	}
+	if check := CheckForOnlineState(release.Version{Type: 6, State: new(7)}); check.Status != precheck.StatusSkip {
+		t.Fatalf("test release should be skipped: %+v", check)
+	}
+}
+
 func TestOnlinePrecheckHelpers(t *testing.T) {
-	state := CheckForOnlineState("上架审核不通过", 1)
-	if state.Status != precheck.StatusWarn || !strings.Contains(state.Recommendation, "Resolve") {
-		t.Fatalf("rejected version should be a warning: %+v", state)
-	}
-	underReview := CheckForOnlineState("审核中", 1)
-	if underReview.Status != precheck.StatusSkip {
-		t.Fatalf("under-review version should not be submitted again: %+v", underReview)
-	}
 	store := CheckOnlineStoreCopy("1.0.1", "1.0.0", []StoreLanguage{
 		{Lang: "zh-CN", NewFeatures: "V1.0.1 修复主流程无响应并优化交互"},
 	})

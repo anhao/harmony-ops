@@ -20,6 +20,13 @@ type signingMaterialInfo struct {
 func appendSigningChecks(report *Report, state projectState) {
 	info := inspectSigningMaterial(state.info.BuildProfilePath)
 	switch {
+	case state.uniAppConfigOnly && state.info.BuildProfilePath == "":
+		report.AddCheck(Check{
+			ID:       "security.signing_material",
+			Category: "security",
+			Status:   StatusSkip,
+			Title:    "No native uni-app build-profile.json5 is available to inspect",
+		})
 	case !info.Present:
 		report.AddCheck(Check{
 			ID:       "security.signing_material",
@@ -56,13 +63,13 @@ func appendSigningChecks(report *Report, state projectState) {
 	}
 
 	harmonyOpsDir := filepath.Join(state.info.Root, ".harmony-ops")
-	if _, err := os.Stat(harmonyOpsDir); err == nil && !gitignoreMentionsHarmonyOps(state.info.Root) {
+	if _, err := os.Stat(harmonyOpsDir); err == nil && !harmonyOpsIgnored(state.info.Root) {
 		report.AddCheck(Check{
 			ID:             "security.harmony_ops_ignore",
 			Category:       "security",
 			Status:         StatusFail,
-			Title:          "Local .harmony-ops state exists without a .gitignore rule",
-			Recommendation: "Add '/.harmony-ops' to .gitignore before any commit or push.",
+			Title:          "Local .harmony-ops state is tracked or not fully ignored",
+			Recommendation: "Check 'git ls-files -- .harmony-ops' for tracked data and ensure '/.harmony-ops/' is ignored before committing.",
 		})
 	} else {
 		report.AddCheck(Check{
@@ -154,6 +161,26 @@ func trackedInGit(root, path string) bool {
 	cmd := exec.Command("git", "-C", root, "ls-files", "--error-unmatch", "--", filepath.ToSlash(rel))
 	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
 	return cmd.Run() == nil
+}
+
+func harmonyOpsIgnored(root string) bool {
+	// Ask Git about both tracked and unignored files, including exceptions to
+	// the wildcard written by config.Store.Init. The ignore file itself is safe.
+	cmd := exec.Command("git", "-C", root, "ls-files", "--cached", "--others", "--exclude-standard", "--", ".harmony-ops", ":(exclude).harmony-ops/.gitignore")
+	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
+	if exposed, err := cmd.Output(); err == nil {
+		if len(exposed) != 0 {
+			return false
+		}
+		// An empty directory also needs an effective rule for new settings.
+		check := exec.Command("git", "-C", root, "check-ignore", "-q", "--", ".harmony-ops/project.json")
+		check.Env = cmd.Env
+		return check.Run() == nil
+	}
+
+	// Projects may be configured before git init or on machines without Git.
+	local, err := os.ReadFile(filepath.Join(root, ".harmony-ops", ".gitignore"))
+	return (err == nil && strings.TrimSpace(string(local)) == "*") || gitignoreMentionsHarmonyOps(root)
 }
 
 func gitignoreMentionsHarmonyOps(root string) bool {

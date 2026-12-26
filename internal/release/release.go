@@ -90,6 +90,20 @@ type Submission struct {
 	UploadedAt                                                   time.Time
 }
 
+// StateAllowsSubmission checks only the commercial release state. Check also
+// verifies the target version, package association and compilation status.
+func (v Version) StateAllowsSubmission() bool {
+	if v.State == nil || (v.Type != 1 && v.Type != 7) {
+		return false
+	}
+	switch *v.State {
+	case 1, 7, 8, 11, 13:
+		return true
+	default:
+		return false
+	}
+}
+
 func Check(ctx context.Context, c operations.Caller, id string, o Submission) error {
 	if o.VersionID == "" || o.PackageID == "" {
 		return errors.New("provide target version and package IDs")
@@ -132,9 +146,7 @@ func Check(ctx context.Context, c operations.Caller, id string, o Submission) er
 	if target == nil || target.State == nil {
 		return errors.New("target version or state missing")
 	}
-	switch *target.State {
-	case 1, 7, 8, 11, 13:
-	default:
+	if !target.StateAllowsSubmission() {
 		return fmt.Errorf("target %s already has state %s; no submission made", o.VersionID, target.Label)
 	}
 	found := false

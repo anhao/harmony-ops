@@ -22,12 +22,12 @@ var pacSpecRaw []byte
 
 // PACSpec holds Huawei's official HarmonyOS pac.json5 privacy manifest dictionary.
 type PACSpec struct {
-	DocURL           string               `json:"docUrl"`
-	MinDevEcoVersion string               `json:"minDevEcoVersion"`
-	DataTypes        []PACNamedItem       `json:"dataTypes"`
-	DataLabels       []PACDataLabelSpec   `json:"dataLabels"`
-	Purposes         []PACNamedItem       `json:"purposes"`
-	SpecialAPIs      []PACSpecialAPISpec  `json:"specialAPIs"`
+	DocURL           string              `json:"docUrl"`
+	MinDevEcoVersion string              `json:"minDevEcoVersion"`
+	DataTypes        []PACNamedItem      `json:"dataTypes"`
+	DataLabels       []PACDataLabelSpec  `json:"dataLabels"`
+	Purposes         []PACNamedItem      `json:"purposes"`
+	SpecialAPIs      []PACSpecialAPISpec `json:"specialAPIs"`
 }
 
 type PACNamedItem struct {
@@ -74,13 +74,14 @@ type PACSpecialAPI struct {
 
 // PACCheckResult summarizes validation of a pac.json5 file against Huawei's agc-pac spec.
 type PACCheckResult struct {
-	Path             string   `json:"path,omitempty"`
-	Valid            bool     `json:"valid"`
-	DataProcessCount int      `json:"dataProcessCount"`
-	DataLabelCount   int      `json:"dataLabelCount"`
-	SpecialAPICount  int      `json:"specialAPICount"`
-	Errors           []string `json:"errors,omitempty"`
-	Warnings         []string `json:"warnings,omitempty"`
+	Path                string          `json:"path,omitempty"`
+	Valid               bool            `json:"valid"`
+	DataProcessCount    int             `json:"dataProcessCount"`
+	DataLabelCount      int             `json:"dataLabelCount"`
+	SpecialAPICount     int             `json:"specialAPICount"`
+	DeclaredSpecialAPIs map[string]bool `json:"-"` // Normalized types from the same snapshot used for validation.
+	Errors              []string        `json:"errors,omitempty"`
+	Warnings            []string        `json:"warnings,omitempty"`
 }
 
 // PACInitOptions configures building a pac.json5 file from CLI shortcut flags.
@@ -305,6 +306,9 @@ func ValidatePACBytes(raw []byte) PACCheckResult {
 	}
 
 	res.Valid = len(res.Errors) == 0
+	if res.Valid {
+		res.DeclaredSpecialAPIs = seenAPIs
+	}
 	return res
 }
 

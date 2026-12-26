@@ -78,6 +78,14 @@ func TestAppAgeRatingCLI(t *testing.T) {
 		t.Fatalf("unexpected --dry-run output: %s %v", dryOut, err)
 	}
 
+	// Hidden answers must stop both previews and submissions before sending a request.
+	for _, flags := range [][]string{{"--dry-run"}, {"--api-client", "api.json", "--app-id", "app-1"}} {
+		args := append([]string{"app", "age-rating", "--collect-info", "--answer", "Q33=1"}, flags...)
+		if out, err := run(args...); err == nil || !strings.Contains(err.Error(), "Q31=1") || out != "" || calls != 0 {
+			t.Fatalf("expected Q33 dependency failure before submission, got %v (calls=%d)", err, calls)
+		}
+	}
+
 	// 3. Rejects service-account credential because age-rating requires API Client.
 	if _, err := run("--credentials", "wrong.json", "app", "age-rating", "--app-id", "app-1"); err == nil || !strings.Contains(err.Error(), "api-client") {
 		t.Fatalf("expected api-client auth rejection, got %v", err)

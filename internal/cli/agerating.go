@@ -34,7 +34,7 @@ func appAgeRatingCommand(op operations.Operation) *cobra.Command {
 			"    --iap               Q39: app supports in-app purchases\n"+
 			"    --unrestricted-web  Q40: app includes unrestricted web browsing/search (16+)\n"+
 			"    --finance-only      Q41: app contains financial/wealth content only (16+)\n"+
-			"    --answer Q31=1,...  Override any of the 41 questions (follow-up sub-questions are validated automatically)\n\n"+
+			"    --answer Q31=1,...  Set parent answers and all follow-ups they enable. Hidden answers are rejected.\n\n"+
 			"Examples:\n"+
 			"  harmony-ops app age-rating\n"+
 			"  harmony-ops app age-rating --collect-info --iap\n"+

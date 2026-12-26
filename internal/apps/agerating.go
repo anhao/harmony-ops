@@ -96,17 +96,17 @@ type AgeRatingAnswerSummary struct {
 
 // BuiltAgeRating holds the computed rating, summary, and exact Connect API request JSON.
 type BuiltAgeRating struct {
-	QuestionnaireID  string                   `json:"questionnaireId"`
-	ComputedRating   int                      `json:"computedRating"`
-	ComputedLabel    string                   `json:"computedLabel"`
-	EffectiveRating  int                      `json:"effectiveRating"`
-	EffectiveLabel   string                   `json:"effectiveLabel"`
-	ExpectedRating   int                      `json:"expectedRating"`
-	RatingRule       int                      `json:"ratingRule"`
-	ChildFlag        int                      `json:"childFlag"`
-	AnsweredCount    int                      `json:"answeredCount"`
-	Answers          []AgeRatingAnswerSummary `json:"answers"`
-	RequestBody      json.RawMessage          `json:"requestBody"`
+	QuestionnaireID string                   `json:"questionnaireId"`
+	ComputedRating  int                      `json:"computedRating"`
+	ComputedLabel   string                   `json:"computedLabel"`
+	EffectiveRating int                      `json:"effectiveRating"`
+	EffectiveLabel  string                   `json:"effectiveLabel"`
+	ExpectedRating  int                      `json:"expectedRating"`
+	RatingRule      int                      `json:"ratingRule"`
+	ChildFlag       int                      `json:"childFlag"`
+	AnsweredCount   int                      `json:"answeredCount"`
+	Answers         []AgeRatingAnswerSummary `json:"answers"`
+	RequestBody     json.RawMessage          `json:"requestBody"`
 }
 
 type ageRatingFeedbackDetail struct {
@@ -234,6 +234,9 @@ func BuildAgeRatingRequest(opts AgeRatingOptions) (BuiltAgeRating, error) {
 		vis := true
 		for _, dep := range q.DependsOn {
 			if !visible[dep.QuestionNo] || answers[dep.QuestionNo] != dep.OptionNo {
+				if selected, explicit := overrides[q.QuestionNo]; explicit {
+					return BuiltAgeRating{}, fmt.Errorf("--answer Q%d=%d requires Q%d=%d. Check the parent answer or remove Q%d (see --questions)", q.QuestionNo, selected, dep.QuestionNo, dep.OptionNo, q.QuestionNo)
+				}
 				vis = false
 				break
 			}

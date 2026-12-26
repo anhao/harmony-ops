@@ -103,6 +103,14 @@ type state struct {
 	Paths []string `json:"paths"`
 }
 
+func (st state) registeredPaths() map[string]bool {
+	registered := make(map[string]bool, len(st.Paths))
+	for _, p := range st.Paths {
+		registered[filepath.Clean(p)] = true
+	}
+	return registered
+}
+
 type resolvedTarget struct {
 	path   string
 	agents []string
@@ -419,10 +427,7 @@ func (m Manager) Install(opts InstallOptions) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	registered := map[string]bool{}
-	for _, p := range st.Paths {
-		registered[filepath.Clean(p)] = true
-	}
+	registered := st.registeredPaths()
 
 	storeStatus := "up_to_date"
 	if storeChanged {
@@ -795,6 +800,7 @@ func (m Manager) Uninstall(opts UninstallOptions) (Report, error) {
 	}
 
 	storeDir := m.StoreDir()
+	registered := st.registeredPaths()
 	removeSet := map[string]bool{}
 	report := Report{Version: m.Version, StorePath: storeDir, Targets: []TargetResult{}}
 	for _, dir := range targetPaths {
@@ -840,6 +846,17 @@ func (m Manager) Uninstall(opts UninstallOptions) (Report, error) {
 			})
 			continue
 		}
+		// Discovery also finds manual installations. Unlike a link to our store,
+		// a matching directory name alone does not identify a managed copy.
+		if !registered[dir] || !info.IsDir() {
+			removeSet[dir] = true
+			report.Targets = append(report.Targets, TargetResult{
+				Path:   dir,
+				Status: "skipped_unmanaged",
+				Note:   "target is not a registered Skill directory; left untouched",
+			})
+			continue
+		}
 		for rel := range files {
 			_ = os.Remove(filepath.Join(dir, filepath.FromSlash(rel)))
 		}
@@ -860,9 +877,11 @@ func (m Manager) Uninstall(opts UninstallOptions) (Report, error) {
 			kept = append(kept, p)
 		}
 	}
-	st.Paths = kept
-	if err := m.saveState(st); err != nil {
-		return Report{}, err
+	if len(kept) != len(st.Paths) {
+		st.Paths = kept
+		if err := m.saveState(st); err != nil {
+			return Report{}, err
+		}
 	}
 	return report, nil
 }

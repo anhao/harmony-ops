@@ -56,6 +56,13 @@ harmony-ops precheck --online --strict
 | `product.differentiation` | 要求记录至少两项超出简单记录列表的用户可见能力 |
 | `online.version_state` / `store.copy` / `online.privacy_policy` | 只读核对版本状态、商店更新说明以及 AGC 是否已绑定隐私政策 URL；更新说明为空或明确只停留在旧在架版本时提示 `warn`，不强制正文包含版本号 |
 
+## 如何判断预检结果
+
+- **项目配置**　`config set app-id` 自动写入的 `.harmony-ops/.gitignore` 可以直接生效。在 Git 工程中，预检还会核对实际跟踪状态。已经纳入版本控制的配置文件，补写忽略规则后仍会触发检查。
+- **隐私清单**　`app pac-check` 和预检使用同一份解析结果，支持带或不带 BOM 的 UTF-8 清单。格式有效时，预检仍会核对源码中使用的特殊 API 是否已声明。
+- **uni-app**　有 `harmony-configs/`、尚未生成原生 `AppScope/app.json5` 时，可从根目录运行预检。工具读取 `manifest.json` 或 `src/manifest.json` 以及已有的隐私清单。缺少原生模块或源码时，依赖这些文件的检查显示 `skip`。生成原生工程后应重新运行预检。
+- **商用版本**　已上架、待上架或审核中的版本显示 `skip`，无需重复提审。状态未知或此前被拒时显示 `warn`。提交更新前，仍需用 `release check` 核对目标版本、关联包和编译状态。
+
 ## 真机证据格式
 
 证据只能在真实执行后填写，不得把模板构建、静态扫描或模拟器猜测写成真机通过：

@@ -227,6 +227,96 @@ func TestUninstallRemovesSymlinkWithoutTouchingStore(t *testing.T) {
 	}
 }
 
+func TestUninstallMixedProjectPreservesManualSkill(t *testing.T) {
+	mgr := testManager(t, sampleFiles("current"))
+	project := t.TempDir()
+	manual := filepath.Join(project, ".agents", "skills", SkillName)
+	managed := filepath.Join(project, ".claude", "skills", SkillName)
+	if err := os.MkdirAll(filepath.Join(project, ".claude"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range []string{"SKILL.md", "references/operations.md"} {
+		if err := writeAtomic(filepath.Join(manual, rel), []byte("custom")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rep, err := mgr.Install(InstallOptions{Project: project})
+	if err != nil || len(rep.Targets) != 2 {
+		t.Fatalf("install: %+v (%v)", rep, err)
+	}
+	rep, err = mgr.Sync()
+	if err != nil || len(rep.Targets) != 1 || rep.Targets[0].Path != managed {
+		t.Fatalf("only the Claude Skill should be managed: %+v (%v)", rep, err)
+	}
+	rep, err = mgr.Uninstall(UninstallOptions{Project: project})
+	if err != nil || len(rep.Targets) != 2 {
+		t.Fatalf("uninstall: %+v (%v)", rep, err)
+	}
+	for _, target := range rep.Targets {
+		if target.Registered || (target.Path == manual && target.Status != "skipped_unmanaged") ||
+			(target.Path == managed && target.Status != "uninstalled") {
+			t.Fatalf("unexpected uninstall result: %+v", target)
+		}
+	}
+	for _, rel := range []string{"SKILL.md", "references/operations.md"} {
+		got, err := os.ReadFile(filepath.Join(manual, rel))
+		if err != nil || string(got) != "custom" {
+			t.Fatalf("manual %s changed: %q (%v)", rel, got, err)
+		}
+	}
+	if _, err := os.Lstat(managed); !os.IsNotExist(err) {
+		t.Fatalf("managed Skill was not removed: %v", err)
+	}
+	if st, err := mgr.loadState(); err != nil || len(st.Paths) != 0 {
+		t.Fatalf("stale registrations: %+v (%v)", st, err)
+	}
+}
+
+func TestUninstallChecksTargetTypeAndOwnership(t *testing.T) {
+	mgr := testManager(t, sampleFiles("current"))
+	dir := t.TempDir()
+	copyDir := filepath.Join(dir, "registered-copy")
+	regular := filepath.Join(dir, "regular-file")
+	external := filepath.Join(dir, "external-link")
+	ours := filepath.Join(dir, "store-link")
+	if err := writeAtomic(filepath.Join(copyDir, "SKILL.md"), []byte("previous version")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(regular, []byte("custom"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dir, external); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(mgr.StoreDir(), ours); err != nil {
+		t.Fatal(err)
+	}
+	// A stale registration must not authorize deleting a replacement file or link.
+	if err := mgr.saveState(state{Paths: []string{copyDir, regular, external}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ path, status string }{
+		{copyDir, "uninstalled"}, {regular, "skipped_unmanaged"},
+		{external, "skipped_symlink"}, {ours, "uninstalled"},
+	} {
+		rep, err := mgr.Uninstall(UninstallOptions{Path: tc.path})
+		if err != nil || len(rep.Targets) != 1 || rep.Targets[0].Status != tc.status {
+			t.Fatalf("uninstall %s: %+v (%v)", tc.path, rep, err)
+		}
+	}
+	for _, path := range []string{copyDir, ours} {
+		if _, err := os.Lstat(path); !os.IsNotExist(err) {
+			t.Fatalf("%s was not removed: %v", path, err)
+		}
+	}
+	if got, err := os.ReadFile(regular); err != nil || string(got) != "custom" {
+		t.Fatalf("regular file changed: %q (%v)", got, err)
+	}
+	if got, err := os.Readlink(external); err != nil || got != dir {
+		t.Fatalf("external symlink changed: %q (%v)", got, err)
+	}
+}
+
 func TestAgentsListing(t *testing.T) {
 	mgr := testManager(t, sampleFiles("desc"))
 	for _, d := range []string{".codeartsdoer", ".workbuddy"} {

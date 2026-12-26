@@ -124,6 +124,24 @@ func TestBuildAgeRatingDependenciesAndProhibited(t *testing.T) {
 	}
 }
 
+func TestAgeRatingRejectsHiddenOverrides(t *testing.T) {
+	for _, tc := range []struct{ input, child, parent string }{
+		{"Q33=1", "Q33=1", "Q31=1"},
+		{"Q31=2,Q33=2", "Q33=2", "Q31=1"},
+		{"Q17=1,Q20=2,Q21=1", "Q21=1", "Q20=1"},
+	} {
+		_, err := BuildAgeRatingRequest(AgeRatingOptions{Answers: []string{tc.input}})
+		if err == nil || !strings.Contains(err.Error(), tc.child) || !strings.Contains(err.Error(), tc.parent) {
+			t.Errorf("%s needs an actionable dependency error, got %v", tc.input, err)
+		}
+	}
+	// An explicit child may precede its parent on the command line.
+	built, err := BuildAgeRatingRequest(AgeRatingOptions{Answers: []string{"Q33=1", "Q31=1,Q32=2,Q34=2,Q35=2,Q36=2"}})
+	if err != nil || built.ComputedLabel != "18+" || built.AnsweredCount != 18 {
+		t.Fatalf("expected the complete questionnaire to include Q33, got %s (%d answers), %v", built.ComputedLabel, built.AnsweredCount, err)
+	}
+}
+
 func TestEnrichAgeRatingResponse(t *testing.T) {
 	raw := []byte(`{"ret":{"code":0,"msg":"success"},"ratingResult":-1,"rejectReason":["389265604458119897","389265604458119898"]}`)
 	out, err := EnrichAgeRatingResponse(raw)

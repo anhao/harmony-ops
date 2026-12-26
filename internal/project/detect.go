@@ -235,6 +235,10 @@ func detectUniApp(info Info, absRoot, manifestPath string) (Info, bool, error) {
 
 	if hasHarmonyConfigs {
 		info.HarmonyRoot = harmonyConfigs
+		// pac-init can create the privacy manifest before a native project is generated.
+		if pac := filepath.Join(harmonyConfigs, "AppScope", "pac.json5"); fileExists(pac) {
+			info.PACManifestPath = pac
+		}
 		if hasNativeManifest(harmonyConfigs) {
 			info.ManifestPath = filepath.Join(harmonyConfigs, "AppScope", "app.json5")
 			bundle, products, err := readNativeProducts(harmonyConfigs)
@@ -249,9 +253,6 @@ func detectUniApp(info Info, absRoot, manifestPath string) (Info, bool, error) {
 			}
 			if bp := filepath.Join(harmonyConfigs, "build-profile.json5"); fileExists(bp) {
 				info.BuildProfilePath = bp
-			}
-			if pac := filepath.Join(harmonyConfigs, "AppScope", "pac.json5"); fileExists(pac) {
-				info.PACManifestPath = pac
 			}
 		} else if bp := filepath.Join(harmonyConfigs, "build-profile.json5"); fileExists(bp) {
 			info.BuildProfilePath = bp

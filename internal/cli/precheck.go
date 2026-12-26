@@ -121,20 +121,18 @@ func appendOnlinePrechecks(cmd *cobra.Command, report *precheck.Report, appID st
 		"currentVersion": status.CurrentID,
 		"onlineVersion":  status.OnlineName,
 	}
-	currentLabel := ""
-	currentType := 0
+	var current release.Version
 	for _, version := range status.Versions {
-		if version.ID == status.CurrentID && (version.Type == 1 || version.Type == 7) {
-			currentLabel = version.Label
-			currentType = version.Type
+		if status.CurrentID != "" && version.ID == status.CurrentID && (version.Type == 1 || version.Type == 7) {
+			current = version
 			break
 		}
 	}
-	if currentLabel != "" {
-		online["stateLabel"] = currentLabel
+	if current.Label != "" {
+		online["stateLabel"] = current.Label
 	}
 	report.Project.AppID = resolvedID
-	report.AddCheck(CheckForOnlineState(currentLabel, currentType))
+	report.AddCheck(CheckForOnlineState(current))
 
 	show, ok := operations.Find("app", "show")
 	if !ok {
@@ -189,53 +187,47 @@ func appendOnlinePrechecks(cmd *cobra.Command, report *precheck.Report, appID st
 
 // The helpers below keep the online checks testable without exposing the
 // Huawei client in the precheck package.
-func CheckForOnlineState(label string, releaseType int) precheck.Check {
-	if label == "" {
-		return precheck.Check{
-			ID:             "online.version_state",
-			Category:       "release",
-			Status:         precheck.StatusWarn,
-			Title:          "Current commercial version state could not be identified",
-			Recommendation: "Run 'harmony-ops release status' and confirm the target version before submission.",
-		}
+func CheckForOnlineState(version release.Version) precheck.Check {
+	check := precheck.Check{ID: "online.version_state", Category: "release", Detail: version.Label}
+	if version.State == nil {
+		check.Status = precheck.StatusWarn
+		check.Title = "Current commercial version state could not be identified"
+		check.Recommendation = "Run 'harmony-ops release status' and confirm the target version before submission."
+		return check
 	}
-	if releaseType != 1 && releaseType != 7 {
-		return precheck.Check{
-			ID:       "online.version_state",
-			Category: "release",
-			Status:   precheck.StatusSkip,
-			Title:    "Online check applies to commercial versions only",
-			Detail:   label,
-		}
+	if version.Type != 1 && version.Type != 7 {
+		check.Status = precheck.StatusSkip
+		check.Title = "Online check applies to commercial versions only"
+		return check
 	}
-	switch {
-	case label == "上架审核不通过" || label == "升级审核不通过" || label == "预审不通过":
-		return precheck.Check{
-			ID:             "online.version_state",
-			Category:       "release",
-			Status:         precheck.StatusWarn,
-			Title:          "Current version has a previous rejection",
-			Detail:         label,
-			Recommendation: "Resolve every listed issue, refresh device evidence and update release notes before resubmitting.",
-		}
-	case label == "审核中" || label == "升级审核中" || label == "预审中":
-		return precheck.Check{
-			ID:             "online.version_state",
-			Category:       "release",
-			Status:         precheck.StatusSkip,
-			Title:          "Current version is already under review",
-			Detail:         label,
-			Recommendation: "Use 'release status' to monitor the review; do not submit a duplicate release.",
-		}
+	switch *version.State {
+	case 0:
+		check.Status = precheck.StatusSkip
+		check.Title = "Current commercial version is already published"
+		check.Recommendation = "Prepare a new version before submitting an update."
+	case 3:
+		check.Status = precheck.StatusSkip
+		check.Title = "Current commercial version is awaiting publication"
+		check.Recommendation = "Use 'release status' to monitor publication."
+	case 1, 8, 13:
+		check.Status = precheck.StatusWarn
+		check.Title = "Current version has a previous rejection"
+		check.Recommendation = "Resolve every listed issue, refresh device evidence and update release notes before resubmitting."
+	case 4, 5, 12:
+		check.Status = precheck.StatusSkip
+		check.Title = "Current version is already under review"
+		check.Recommendation = "Use 'release status' to monitor the review; do not submit a duplicate release."
 	default:
-		return precheck.Check{
-			ID:       "online.version_state",
-			Category: "release",
-			Status:   precheck.StatusPass,
-			Title:    "Current commercial version is editable for submission",
-			Detail:   label,
+		if version.StateAllowsSubmission() {
+			check.Status = precheck.StatusPass
+			check.Title = "Current commercial version is editable for submission"
+		} else {
+			check.Status = precheck.StatusWarn
+			check.Title = "Current commercial version state does not allow submission"
+			check.Recommendation = "Run 'harmony-ops release status' and confirm the target version before submission."
 		}
 	}
+	return check
 }
 
 func CheckOnlineStoreCopy(currentVersion, onShelfVersion string, languages []StoreLanguage) precheck.Check {

@@ -40,6 +40,18 @@ func (s *scenario) Request(_ context.Context, _ string, path string, _ url.Value
 	}
 	return []byte(r), nil
 }
+
+func TestCheckCommercialStates(t *testing.T) {
+	for _, state := range []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 99} {
+		s := scenario{state: state}
+		err := Check(t.Context(), &s, "app", Submission{VersionID: "v", PackageID: "p", Type: 1})
+		allowed := state == 1 || state == 7 || state == 8 || state == 11 || state == 13
+		if (err == nil) != allowed || s.writes != 0 {
+			t.Errorf("state %d: expected allowed=%t, got err=%v, writes=%d", state, allowed, err, s.writes)
+		}
+	}
+}
+
 func TestSubmissionReadback(t *testing.T) {
 	for _, row := range []struct {
 		before, after int
