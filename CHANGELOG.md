@@ -6,6 +6,25 @@
 
 ---
 
+## [v0.4.5] - 2026-12-29
+
+### Added
+- `precheck --package <path.app>` 只检查指定成品的包结构、校验和、外层签名标记和应用信息。未指定时仅提示候选包，避免历史签名包或未签名中间产物干扰判断。
+- 配合 `--online` 可只读核对目标包与在架版本。确认应用一致后，版本号低于在架版本时阻断，相同时提醒。
+
+### Changed
+- `precheck` 默认仅 `fail` 返回非零退出码，`--strict` 另拦截 `warn`。新增的 `info` 始终放行且不扣分，所有警告合计最多扣 20 分。
+- JSON 保留 `schema=1`，新增 `summary.info` 和可选的 `package`。按状态枚举处理报告的脚本需兼容 `checks[].status` 的新值 `info`。
+- 缺少隐私清单或特殊 API 声明不全时提示复核，清单格式错误仍阻断。仅声明联网权限、缺少设备测试源码或产品差异化说明不足时给出建议。
+
+### Fixed
+- 分别检查 Git 索引、HEAD 和工作区的签名配置。仅有配置名称、路径或明确占位符不再误报，工作区改动也不会掩盖已暂存的敏感值。
+- 特殊 API 扫描识别系统导入、别名及实际访问的字段，区分文件大小与时间戳。排除测试缓存和构建产物，单独标注已安装的直接生产依赖。
+- 离线声明检查考虑否定语义、局部功能和可选联网。连续 `bindSheet` 检查排除注释、字符串及不同组件的独立调用。
+- 改进多框架工程识别和真机证据校验，避免配置期 uni-app 工程因尚未生成原生文件而误报，重复场景 ID 也无法覆盖失败记录。
+
+---
+
 ## [v0.4.4] - 2026-12-26
 
 ### Fixed
@@ -129,7 +148,8 @@
 
 ---
 
-[Unreleased]: https://atomgit.com/qq_15502821/harmony-ops/compare/v0.4.4...main
+[Unreleased]: https://atomgit.com/qq_15502821/harmony-ops/compare/v0.4.5...main
+[v0.4.5]: https://atomgit.com/qq_15502821/harmony-ops/releases/tag/v0.4.5
 [v0.4.4]: https://atomgit.com/qq_15502821/harmony-ops/releases/tag/v0.4.4
 [v0.4.3]: https://atomgit.com/qq_15502821/harmony-ops/releases/tag/v0.4.3
 [v0.4.2]: https://atomgit.com/qq_15502821/harmony-ops/releases/tag/v0.4.2
