@@ -190,7 +190,7 @@ func ValidatePACBytes(raw []byte) PACCheckResult {
 	res.DataProcessCount = len(manifest.DataProcess)
 	res.SpecialAPICount = len(manifest.SpecialAPIs)
 	if len(manifest.DataProcess) == 0 && len(manifest.SpecialAPIs) == 0 {
-		res.Errors = append(res.Errors, "dataProcess and specialAPIs cannot both be empty (if your app collects no personal data and uses no special APIs, omit pac.json5 and select '否' once in AGC Console)")
+		res.Errors = append(res.Errors, "dataProcess and specialAPIs cannot both be empty (omit an empty PAC and confirm actual privacy labels in AGC)")
 	}
 
 	seenDataTypes := map[string]bool{}
@@ -315,7 +315,7 @@ func ValidatePACBytes(raw []byte) PACCheckResult {
 // BuildPACManifest constructs and validates a Huawei pac.json5 manifest from CLI flags.
 func BuildPACManifest(opts PACInitOptions) (PACManifest, []byte, error) {
 	if len(opts.DataSpecs) == 0 && len(opts.SpecialAPISpecs) == 0 {
-		return PACManifest{}, nil, errors.New("provide at least one --data or --special-api (Huawei pac.json5 does not allow both dataProcess and specialAPIs to be empty; if your app collects no personal data and uses no special APIs, omit pac.json5 and select '否' once in AGC Console)")
+		return PACManifest{}, nil, errors.New("provide at least one --data or --special-api (Huawei pac.json5 does not allow both dataProcess and specialAPIs to be empty; omit an empty PAC and confirm actual privacy labels in AGC)")
 	}
 
 	var manifest PACManifest

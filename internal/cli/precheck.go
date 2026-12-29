@@ -4,10 +4,13 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/url"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,10 +20,11 @@ import (
 	"harmony-ops/internal/operations"
 	"harmony-ops/internal/precheck"
 	"harmony-ops/internal/release"
+	"harmony-ops/internal/upload"
 )
 
 func precheckCommand() *cobra.Command {
-	var evidencePath, appID string
+	var evidencePath, appID, packagePath string
 	var requiredScenarios []string
 	var maxEvidenceAge time.Duration
 	var requireEvidence, online, strict bool
@@ -34,16 +38,30 @@ func precheckCommand() *cobra.Command {
 			"Offline by default. Use --online to add read-only Huawei Connect API checks. " +
 			"Device evidence is optional and skipped by default. Pass --evidence <file>, --require-evidence " +
 			"or --scenario <id> to inspect a local evidence file; docs/review-evidence.json is discovered " +
-			"automatically when present in evidence mode. --strict also fails on warnings.\n\n" +
+			"automatically when present in evidence mode. Only fail blocks by default. --strict additionally blocks warn. Info never blocks.\n\n" +
 			"On failure the JSON report is written to stdout and an error object is written to stderr. " +
 			"Do not merge stderr into a stdout JSON parser.\n\n" +
 			"Examples:\n" +
 			"  harmony-ops precheck\n" +
+			"  harmony-ops precheck --package build/outputs/release/app-release-signed.app\n" +
 			"  harmony-ops precheck --require-evidence --scenario login-flow --scenario core-create-flow\n" +
 			"  harmony-ops precheck --online --app-id APP_ID --strict\n" +
 			"  harmony-ops precheck --evidence docs/review-evidence.json --require-evidence",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			for _, flag := range []string{"package", "evidence"} {
+				if cmd.Flags().Changed(flag) && strings.TrimSpace(cmd.Flag(flag).Value.String()) == "" {
+					return fmt.Errorf("--%s requires a nonempty file path", flag)
+				}
+			}
+			for _, scenario := range requiredScenarios {
+				if strings.TrimSpace(scenario) == "" {
+					return fmt.Errorf("--scenario requires a nonempty id")
+				}
+			}
+			if maxEvidenceAge <= 0 {
+				return fmt.Errorf("--max-evidence-age must be positive")
+			}
 			cwd, err := os.Getwd()
 			if err != nil {
 				return err
@@ -64,6 +82,7 @@ func precheckCommand() *cobra.Command {
 				Root:              cwd,
 				HarmonyDir:        settings.HarmonyDir,
 				AppID:             effectiveAppID,
+				PackagePath:       packagePath,
 				EvidencePath:      evidencePath,
 				RequireEvidence:   requireEvidence,
 				RequiredScenarios: requiredScenarios,
@@ -92,11 +111,12 @@ func precheckCommand() *cobra.Command {
 	}
 
 	f := cmd.Flags()
+	f.StringVar(&packagePath, "package", "", "target release .app (absolute or project-relative); without it only suggest candidates")
 	f.StringVar(&evidencePath, "evidence", "", "device acceptance evidence JSON; in evidence mode docs/review-evidence.json is used automatically when present")
-	f.BoolVar(&requireEvidence, "require-evidence", false, "require valid device acceptance evidence and differentiated capability notes")
+	f.BoolVar(&requireEvidence, "require-evidence", false, "require fresh device acceptance evidence with device context and detailed passing scenarios")
 	f.StringArrayVar(&requiredScenarios, "scenario", nil, "required evidence scenario id; repeatable, all must be pass")
 	f.DurationVar(&maxEvidenceAge, "max-evidence-age", 30*24*time.Hour, "maximum accepted age of device acceptance evidence")
-	f.BoolVar(&online, "online", false, "add read-only AppGallery status and store-copy checks using configured credentials")
+	f.BoolVar(&online, "online", false, "add read-only AGC checks, including bundle lookup and version comparison for a selected package")
 	f.BoolVar(&strict, "strict", false, "return a non-zero exit code for warnings as well as blocking findings")
 	f.StringVar(&appID, "app-id", "", "application ID for --online checks (defaults to project config app-id)")
 	return cmd
@@ -157,10 +177,13 @@ func appendOnlinePrechecks(cmd *cobra.Command, report *precheck.Report, appID st
 	}
 	var resp struct {
 		AppInfo struct {
-			VersionNumber        string `json:"versionNumber"`
-			OnShelfVersionNumber string `json:"onShelfVersionNumber"`
-			PrivacyPolicy        string `json:"privacyPolicy"`
-			PrivacyAgreementID   string `json:"privacyAgreementId"`
+			VersionID            string  `json:"versionId"`
+			OnShelfVersionID     string  `json:"onShelfVersionId"`
+			OnShelfVersionCode   *int64  `json:"onShelfVersionCode"`
+			VersionNumber        string  `json:"versionNumber"`
+			OnShelfVersionNumber string  `json:"onShelfVersionNumber"`
+			PrivacyPolicy        *string `json:"privacyPolicy"`
+			PrivacyAgreementID   *string `json:"privacyAgreementId"`
 		} `json:"appInfo"`
 		Languages []StoreLanguage `json:"languages"`
 	}
@@ -181,7 +204,11 @@ func appendOnlinePrechecks(cmd *cobra.Command, report *precheck.Report, appID st
 	online["storeCopySummary"] = summary
 	report.Online = online
 	report.AddCheck(CheckOnlineStoreCopy(resp.AppInfo.VersionNumber, resp.AppInfo.OnShelfVersionNumber, resp.Languages))
-	report.AddCheck(CheckOnlinePrivacyPolicy(resp.AppInfo.PrivacyPolicy, resp.AppInfo.PrivacyAgreementID))
+	app := resp.AppInfo
+	report.AddCheck(onlinePolicyForVersion(current, app.VersionID, app.PrivacyPolicy, app.PrivacyAgreementID))
+	if report.Package != nil {
+		report.AddCheck(onlinePackageVersion(cmd.Context(), client, *report.Package, status, app.OnShelfVersionID, app.OnShelfVersionCode))
+	}
 	return nil
 }
 
@@ -340,7 +367,70 @@ func CheckOnlinePrivacyPolicy(privacyPolicy, privacyAgreementID string) precheck
 		ID:             "online.privacy_policy",
 		Category:       "release",
 		Status:         precheck.StatusFail,
-		Title:          "No privacy policy URL is bound in AppGallery Connect",
-		Recommendation: "Bind a hosted privacy policy with 'harmony-ops app privacy-create --bind' or set a public privacyPolicy URL before release submit.",
+		Title:          "AppGallery Connect reports neither a policy URL nor a hosted policy ID",
+		Recommendation: "Configure an applicable privacy policy in AGC. Check hosting requirements for atomic services.",
 	}
+}
+
+// An omitted field or a different app-info snapshot cannot establish that
+// the target commercial version actually lacks a privacy policy.
+func onlinePolicyForVersion(current release.Version, id string, policy, agreement *string) precheck.Check {
+	if id != "" && current.ID == id && (current.Type == 1 || current.Type == 7) {
+		if policy != nil && strings.TrimSpace(*policy) != "" {
+			return CheckOnlinePrivacyPolicy(*policy, "")
+		}
+		if agreement != nil && strings.TrimSpace(*agreement) != "" {
+			return CheckOnlinePrivacyPolicy("", *agreement)
+		}
+		if policy != nil && agreement != nil && current.StateAllowsSubmission() {
+			return CheckOnlinePrivacyPolicy("", "")
+		}
+	}
+	return precheck.Check{ID: "online.privacy_policy", Category: "release", Status: precheck.StatusWarn,
+		Title:          "Could not confirm the privacy policy binding for the target version",
+		Recommendation: "Check the target version in AGC for a policy URL or an applicable hosted declaration."}
+}
+
+// AppInfo contains the on-shelf code but does not identify a local App Pack.
+// Resolve exactly its bundle name before treating a rollback as a blocker.
+var precheckBundleName = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_.]{0,127}$`)
+
+func onlinePackageVersion(ctx context.Context, client operations.Caller, meta upload.PackageMeta, status release.Status, shelfID string, previous *int64) precheck.Check {
+	check := precheck.Check{ID: "online.version_code", Category: "release", Status: precheck.StatusSkip,
+		Title: "No unambiguous on-shelf package version to compare"}
+	code, err := strconv.ParseInt(meta.VersionCode, 10, 64)
+	if err != nil || code < 0 || !precheckBundleName.MatchString(meta.BundleName) || status.AppID == "" || shelfID == "" || shelfID != status.OnlineID || previous == nil || *previous < 0 {
+		return check
+	}
+	resolve, ok := operations.Find("app", "resolve")
+	if !ok {
+		return check
+	}
+	query := url.Values{"packageName": {meta.BundleName}, "packageTypes": {"7"}}
+	// Pair.key is a display name. This request contains one bundle only.
+	data, err := resolve.Call(ctx, client, query, nil)
+	var response struct {
+		IDs []struct{ Value string } `json:"appids"`
+	}
+	if err != nil || json.Unmarshal(data, &response) != nil || len(response.IDs) != 1 || response.IDs[0].Value != status.AppID {
+		check.Status = precheck.StatusWarn
+		check.Title = "Could not match the selected package to the AGC app ID"
+		check.Recommendation = "Confirm the app ID and release product before comparing versions."
+		return check
+	}
+	check.Detail = fmt.Sprintf("Selected versionCode %d, on-shelf versionCode %d", code, *previous)
+	switch {
+	case code < *previous:
+		check.Status = precheck.StatusFail
+		check.Title = "Selected package versionCode is below the on-shelf version"
+		check.Recommendation = "Rebuild the intended update with a higher versionCode."
+	case code == *previous:
+		check.Status = precheck.StatusWarn
+		check.Title = "Selected package has the same versionCode as the on-shelf package"
+		check.Recommendation = "Confirm whether this is the published artifact. Increment versionCode for an upgrade."
+	default:
+		check.Status = precheck.StatusPass
+		check.Title = "Selected package versionCode exceeds the on-shelf version"
+	}
+	return check
 }

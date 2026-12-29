@@ -24,12 +24,12 @@ func appPacInitCommand() *cobra.Command {
 	var force, dryRun, showSpec bool
 
 	longHelp := "Generate a validated HarmonyOS pac.json5 privacy manifest file (AppScope/pac.json5 or module pac.json5).\n" +
-		"When bundled into a HarmonyOS .app package (DevEco Studio 6.0.0 Beta2+), AppGallery Connect automatically\n" +
-		"extracts the PAC manifest to populate '隐私标签信息录入' (App Privacy Labels).\n" +
+		"When bundled into a HarmonyOS .app package (DevEco Studio 6.0.0 Beta2+), AppGallery Connect can\n" +
+		"use the recommended PAC manifest to populate '隐私标签信息录入' (App Privacy Labels).\n" +
 		"Official spec: https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/agc-pac\n\n" +
 		"Important rule: Huawei does NOT allow dataProcess and specialAPIs to both be empty.\n" +
 		"If your app collects no personal data and uses none of the 5 special APIs, omit pac.json5\n" +
-		"and select '是否涉及个人信息收集: 否' once in AGC Console on first submission.\n\n" +
+		"and confirm privacy labels in AGC. Review the privacy policy separately.\n\n" +
 		"Examples:\n" +
 		"  harmony-ops app pac-init --spec\n" +
 		"  harmony-ops app pac-init --special-api \"preferences=Access preferences data in-app\" --dry-run\n" +

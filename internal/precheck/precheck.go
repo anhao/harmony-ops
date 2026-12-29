@@ -11,12 +11,15 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"harmony-ops/internal/upload"
 )
 
 const (
 	SchemaVersion = 1
 
 	StatusPass = "pass"
+	StatusInfo = "info"
 	StatusWarn = "warn"
 	StatusFail = "fail"
 	StatusSkip = "skip"
@@ -30,6 +33,7 @@ type Options struct {
 	Root              string
 	HarmonyDir        string
 	AppID             string
+	PackagePath       string
 	EvidencePath      string
 	RequireEvidence   bool
 	RequiredScenarios []string
@@ -51,6 +55,7 @@ type Check struct {
 // Summary counts findings by status.
 type Summary struct {
 	Pass int `json:"pass"`
+	Info int `json:"info"`
 	Warn int `json:"warn"`
 	Fail int `json:"fail"`
 	Skip int `json:"skip"`
@@ -58,33 +63,35 @@ type Summary struct {
 
 // ProjectSummary contains safe project metadata used by the checks.
 type ProjectSummary struct {
-	Detected     bool     `json:"detected"`
-	Framework    string   `json:"framework,omitempty"`
-	BundleName   string   `json:"bundle_name,omitempty"`
-	VersionName  string   `json:"version_name,omitempty"`
-	VersionCode  int64    `json:"version_code,omitempty"`
-	HarmonyRoot  string   `json:"harmony_root,omitempty"`
-	ManifestPath string   `json:"manifest_path,omitempty"`
-	PACStatus    string   `json:"pac_status,omitempty"`
-	AppID        string   `json:"app_id,omitempty"`
-	Permissions  []string `json:"permissions,omitempty"`
-	Modules      int      `json:"modules,omitempty"`
+	Detected       bool   `json:"detected"`
+	Framework      string `json:"framework,omitempty"`
+	BundleName     string `json:"bundle_name,omitempty"`
+	VersionName    string `json:"version_name,omitempty"`
+	VersionCode    int64  `json:"version_code,omitempty"`
+	hasVersionCode bool
+	HarmonyRoot    string   `json:"harmony_root,omitempty"`
+	ManifestPath   string   `json:"manifest_path,omitempty"`
+	PACStatus      string   `json:"pac_status,omitempty"`
+	AppID          string   `json:"app_id,omitempty"`
+	Permissions    []string `json:"permissions,omitempty"`
+	Modules        int      `json:"modules,omitempty"`
 }
 
 // Report is the stable JSON output of `harmony-ops precheck`.
 type Report struct {
-	Schema      int            `json:"schema"`
-	GeneratedAt string         `json:"generatedAt"`
-	Mode        string         `json:"mode"`
-	Status      string         `json:"status"`
-	Score       int            `json:"score"`
-	Summary     Summary        `json:"summary"`
-	Project     ProjectSummary `json:"project"`
-	Checks      []Check        `json:"checks"`
-	Warnings    []string       `json:"warnings,omitempty"`
-	NextSteps   []string       `json:"next_steps,omitempty"`
-	Online      any            `json:"online,omitempty"`
-	Disclaimer  string         `json:"disclaimer"`
+	Schema      int                 `json:"schema"`
+	GeneratedAt string              `json:"generatedAt"`
+	Mode        string              `json:"mode"`
+	Status      string              `json:"status"`
+	Score       int                 `json:"score"`
+	Summary     Summary             `json:"summary"`
+	Project     ProjectSummary      `json:"project"`
+	Package     *upload.PackageMeta `json:"package,omitempty"`
+	Checks      []Check             `json:"checks"`
+	Warnings    []string            `json:"warnings,omitempty"`
+	NextSteps   []string            `json:"next_steps,omitempty"`
+	Online      any                 `json:"online,omitempty"`
+	Disclaimer  string              `json:"disclaimer"`
 }
 
 // Run inspects the project and returns a report. It never writes project files
@@ -122,6 +129,14 @@ func Run(opts Options) Report {
 			Detail:         err.Error(),
 			Recommendation: "Run precheck from the app project root or bind a custom directory with 'harmony-ops config set harmony-dir <subdir>'.",
 		})
+		// The working tree may be broken even though a valid profile with
+		// credentials has already been staged. Inspect those blobs independently.
+		if state.info.HarmonyRoot != "" {
+			appendSigningChecks(&report, state)
+			if opts.PackagePath != "" {
+				appendPackageChecks(&report, state.info.HarmonyRoot, state.info.Root, opts.PackagePath)
+			}
+		}
 		report.Finalize()
 		return report
 	}
@@ -130,12 +145,15 @@ func Run(opts Options) Report {
 		Framework:    state.info.Framework,
 		BundleName:   state.app.App.BundleName,
 		VersionName:  state.app.App.VersionName,
-		VersionCode:  state.app.App.VersionCode,
 		HarmonyRoot:  state.info.HarmonyRoot,
 		ManifestPath: state.info.ManifestPath,
 		AppID:        opts.AppID,
 		Permissions:  state.permissions,
 		Modules:      len(state.modules),
+	}
+	if state.app.App.VersionCode != nil {
+		report.Project.VersionCode = *state.app.App.VersionCode
+		report.Project.hasVersionCode = true
 	}
 	if report.Project.BundleName == "" {
 		report.Project.BundleName = state.info.BundleName
@@ -151,7 +169,7 @@ func Run(opts Options) Report {
 		appendPermissionChecks(&report, state)
 	}
 	appendSigningChecks(&report, state)
-	appendPackageChecks(&report, state.info.HarmonyRoot, state.info.Root)
+	appendPackageChecks(&report, state.info.HarmonyRoot, state.info.Root, opts.PackagePath)
 	appendPACChecks(&report, state)
 	if state.uniAppConfigOnly && !state.hasMainSource {
 		report.AddCheck(Check{ID: "interaction.chained_bind_sheet", Category: "interaction", Status: StatusSkip,
@@ -182,18 +200,17 @@ func (r *Report) Finalize() {
 	r.NextSteps = nil
 
 	summary := Summary{}
-	score := 100
 	for _, c := range r.Checks {
 		switch c.Status {
 		case StatusPass:
 			summary.Pass++
+		case StatusInfo:
+			summary.Info++
 		case StatusWarn:
 			summary.Warn++
-			score -= 8
 			r.Warnings = append(r.Warnings, c.Title)
 		case StatusFail:
 			summary.Fail++
-			score -= 25
 			r.Warnings = append(r.Warnings, c.Title)
 		case StatusSkip:
 			summary.Skip++
@@ -202,11 +219,10 @@ func (r *Report) Finalize() {
 			r.NextSteps = append(r.NextSteps, c.Recommendation)
 		}
 	}
-	if score < 0 {
-		score = 0
-	}
+	// Advice never affects readiness. Keep the entire warning penalty below
+	// the cost of one confirmed blocker, even on projects with many modules.
 	r.Summary = summary
-	r.Score = score
+	r.Score = max(0, 100-25*summary.Fail-min(20, 4*summary.Warn))
 	switch {
 	case summary.Fail > 0:
 		r.Status = StatusFail
@@ -245,7 +261,8 @@ func isSourceFile(path string) bool {
 
 func skipBuildOrDependencyDir(name string) bool {
 	switch name {
-	case ".git", ".hvigor", ".idea", ".harmony-ops", "build", "dist", "node_modules", "oh_modules":
+	case ".git", ".hvigor", ".idea", ".harmony-ops", ".test", ".cache", ".cxx", ".gradle", ".dart_tool",
+		".tmp", ".temp", ".build", ".preview", ".ohpm", "unpackage", "coverage", "build", "dist", "node_modules", "oh_modules":
 		return true
 	default:
 		return false
@@ -253,7 +270,7 @@ func skipBuildOrDependencyDir(name string) bool {
 }
 
 func skipDir(name string) bool {
-	return skipBuildOrDependencyDir(name) || name == "ohosTest"
+	return skipBuildOrDependencyDir(name) || name == "ohosTest" || name == "__tests__"
 }
 
 func isMainSource(path, harmonyRoot string) bool {

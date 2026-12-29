@@ -5,15 +5,20 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"harmony-ops/internal/precheck"
 	"harmony-ops/internal/release"
+	"harmony-ops/internal/upload"
 )
 
 func writePrecheckProject(t *testing.T) string {
@@ -36,7 +41,7 @@ func writePrecheckProject(t *testing.T) string {
 	write("entry/src/ohosTest/ets/test/Ability.test.ets", `export default function testsuite() {}`)
 	write("docs/review-evidence.json", `{
   "schema": 1,
-  "testedAt": "2026-12-22T08:00:00Z",
+  "testedAt": "`+time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)+`",
   "device": {"model": "test-device", "os": "HarmonyOS 7.0.0", "api": "26"},
   "positioning": {
     "oneLine": "Offline field inspection companion",
@@ -84,7 +89,7 @@ func TestPrecheckCommandOfflineAndEvidenceGate(t *testing.T) {
 	}
 }
 
-func TestPrecheckCommandFailsOnChainedBindSheet(t *testing.T) {
+func TestPrecheckCommandWarnsOnChainedBindSheet(t *testing.T) {
 	root := writePrecheckProject(t)
 	t.Chdir(root)
 	t.Setenv("HOME", t.TempDir())
@@ -102,13 +107,28 @@ func TestPrecheckCommandFailsOnChainedBindSheet(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, err := runPrecheckCLI(t)
-	if err == nil || !strings.Contains(err.Error(), "precheck blocked") {
-		t.Fatalf("chained bindSheet must fail: %v\n%s", err, out)
-	}
-	if !strings.Contains(out, `"id":"interaction.chained_bind_sheet"`) ||
-		!strings.Contains(out, `"status":"fail"`) {
-		t.Fatalf("JSON must identify the blocking check: %s", out)
+	for _, strict := range []bool{false, true} {
+		var args []string
+		if strict {
+			args = []string{"--strict"}
+		}
+		out, err := runPrecheckCLI(t, args...)
+		if (err != nil) != strict || (strict && !strings.Contains(err.Error(), "blocked by --strict")) {
+			t.Fatalf("strict=%v, error=%v", strict, err)
+		}
+		var r precheck.Report
+		if json.Unmarshal([]byte(out), &r) != nil || r.Status != precheck.StatusWarn || r.Summary.Fail != 0 {
+			t.Fatalf("unexpected result for strict=%v: %s", strict, out)
+		}
+		found := false
+		for _, c := range r.Checks {
+			if c.ID == "interaction.chained_bind_sheet" && c.Status == precheck.StatusWarn {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatal("missing bindSheet risk")
+		}
 	}
 }
 
@@ -200,5 +220,96 @@ func TestOnlinePrecheckHelpers(t *testing.T) {
 	boundPrivacy := CheckOnlinePrivacyPolicy("https://example.com/privacy", "")
 	if boundPrivacy.Status != precheck.StatusPass {
 		t.Fatalf("bound privacy policy should pass: %+v", boundPrivacy)
+	}
+}
+
+func TestPrecheckCLIInfoAndBlockingInputs(t *testing.T) {
+	root := writePrecheckProject(t)
+	t.Chdir(root)
+	t.Setenv("HOME", t.TempDir())
+	if err := os.RemoveAll("entry/src/ohosTest"); err != nil {
+		t.Fatal(err)
+	}
+	pac := []byte(`{specialAPIs:[{apiType:'User preferences APIs',reasons:['Access preferences data in-app']}]}`)
+	if err := os.WriteFile("AppScope/pac.json5", pac, 0600); err != nil {
+		t.Fatal(err)
+	}
+	const appID = "90071992547409931234"
+	out, err := runPrecheckCLI(t, "--strict", "--app-id", appID)
+	var report precheck.Report
+	if err != nil || json.Unmarshal([]byte(out), &report) != nil || report.Summary.Info != 1 || report.Score != 100 || report.Status != precheck.StatusPass || report.Project.AppID != appID {
+		t.Fatalf("info must be safe under strict: %v, %s", err, out)
+	}
+	if err := os.WriteFile("target.app", []byte("broken zip"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, arg := range [][]string{{"--package", "target.app"}, {"--package", "missing.app", "--strict"}} {
+		out, err = runPrecheckCLI(t, arg...)
+		if err == nil || json.Unmarshal([]byte(out), &report) != nil || report.Status != precheck.StatusFail || report.Summary.Fail != 1 || !strings.Contains(out, `"id":"package.app_outer_signature"`) {
+			t.Errorf("missing package failure: %v, %s", err, out)
+		}
+	}
+	for _, arg := range [][]string{{"--package", " "}, {"--evidence", ""}, {"--scenario", ""}, {"--max-evidence-age", "0"}} {
+		if _, err = runPrecheckCLI(t, arg...); err == nil {
+			t.Errorf("invalid option accepted: %v", arg)
+		}
+	}
+}
+
+type precheckResolver struct {
+	t        *testing.T
+	response string
+}
+
+func (r precheckResolver) Request(_ context.Context, method, path string, q url.Values, _ http.Header, _ io.Reader, _ string) ([]byte, error) {
+	if method != "GET" || path != "/api/publish/v2/appid-list" || q.Get("packageName") != "com.example.target" || q.Get("packageTypes") != "7" {
+		r.t.Fatal("unexpected request for version comparison")
+	}
+	return []byte(r.response), nil
+}
+
+func TestPrecheckOnlyComparesKnownOnShelfPackage(t *testing.T) {
+	const id = "90123456789123456789"
+	const same = `{"ret":{"code":0},"appids":[{"key":"An app","value":"90123456789123456789"}]}`
+	const other = `{"ret":{"code":0},"appids":[{"key":"An app","value":"90123456789123456788"}]}`
+	status := release.Status{AppID: id, OnlineID: "shelf"}
+	for _, tc := range []struct {
+		code, response, shelf string
+		previous              *int64
+		want                  string
+	}{
+		{"9", same, "shelf", new(int64(10)), precheck.StatusFail},
+		{"10", same, "shelf", new(int64(10)), precheck.StatusWarn},
+		{"11", same, "shelf", new(int64(10)), precheck.StatusPass},
+		{"9", other, "shelf", new(int64(10)), precheck.StatusWarn},
+		{"9", "{}", "shelf", new(int64(10)), precheck.StatusWarn},
+		{"9", same, "changed", new(int64(10)), precheck.StatusSkip},
+		{"9", same, "shelf", nil, precheck.StatusSkip},
+		{"", same, "shelf", new(int64(10)), precheck.StatusSkip},
+	} {
+		meta := upload.PackageMeta{BundleName: "com.example.target", VersionCode: tc.code}
+		if got := onlinePackageVersion(t.Context(), precheckResolver{t, tc.response}, meta, status, tc.shelf, tc.previous); got.Status != tc.want {
+			t.Errorf("code %s: %+v", tc.code, got)
+		}
+	}
+}
+
+func TestOnlinePrivacyRequiresEvidenceOfMissingBinding(t *testing.T) {
+	v := release.Version{ID: "target", Type: 1, State: new(7)}
+	for _, tc := range []struct {
+		id                string
+		policy, agreement *string
+		want              string
+	}{
+		{"target", new(""), new(""), precheck.StatusFail},
+		{"target", nil, new(""), precheck.StatusWarn},
+		{"target", new(""), nil, precheck.StatusWarn},
+		{"other", new(""), new(""), precheck.StatusWarn},
+		{"target", new("https://example.invalid/policy"), nil, precheck.StatusPass},
+		{"target", nil, new("9123456789123456789"), precheck.StatusPass},
+	} {
+		if c := onlinePolicyForVersion(v, tc.id, tc.policy, tc.agreement); c.Status != tc.want {
+			t.Errorf("expected %s, got %+v", tc.want, c)
+		}
 	}
 }

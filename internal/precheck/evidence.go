@@ -141,48 +141,55 @@ func appendEvidenceChecks(report *Report, opts Options, now time.Time) {
 		})
 	}
 
+	// A duplicate must never erase an earlier failed scenario or satisfy
+	// an explicitly required scenario simply by appearing last in the file.
 	statuses := map[string]string{}
-	for _, scenario := range evidence.Scenarios {
-		statuses[strings.TrimSpace(scenario.ID)] = strings.ToLower(strings.TrimSpace(scenario.Status))
-	}
 	var failed []string
-	for id, status := range statuses {
-		if status != StatusPass {
-			failed = append(failed, id+"="+status)
+	uncertain := false
+	for _, scenario := range evidence.Scenarios {
+		id := strings.TrimSpace(scenario.ID)
+		status := strings.ToLower(strings.TrimSpace(scenario.Status))
+		if status == StatusFail {
+			failed = append(failed, id)
 		}
+		_, duplicate := statuses[id]
+		if id == "" || duplicate || (status != StatusPass && status != StatusFail) {
+			status = StatusSkip
+			uncertain = true
+		}
+		statuses[id] = status
 	}
 	sort.Strings(failed)
-	if len(statuses) == 0 {
+	switch {
+	case len(failed) > 0:
 		report.AddCheck(Check{
-			ID:             "evidence.scenarios",
-			Category:       "evidence",
-			Status:         StatusFail,
-			Title:          "Device acceptance evidence contains no scenarios",
-			Recommendation: "Add at least one scenario with status=pass, expected and actual results.",
-		})
-	} else if len(failed) > 0 {
-		report.AddCheck(Check{
-			ID:             "evidence.scenarios",
-			Category:       "evidence",
-			Status:         StatusFail,
-			Title:          "One or more device scenarios did not pass",
+			ID: "evidence.scenarios", Category: "evidence", Status: StatusFail,
+			Title:          "Device scenarios recorded an explicit failure",
 			Detail:         strings.Join(failed, ", "),
 			Recommendation: "Fix the failed flow and re-run the scenario before submission.",
 		})
-	} else {
+	case uncertain || len(statuses) == 0:
+		status := StatusWarn
+		if opts.RequireEvidence {
+			status = StatusFail
+		}
 		report.AddCheck(Check{
-			ID:       "evidence.scenarios",
-			Category: "evidence",
-			Status:   StatusPass,
-			Title:    "Recorded device scenarios passed",
-			Detail:   fmt.Sprintf("%d scenario(s) marked pass", len(statuses)),
+			ID: "evidence.scenarios", Category: "evidence", Status: status,
+			Title:          "Device scenario results are missing or ambiguous",
+			Recommendation: "Record at least one scenario with a unique, nonempty ID and a pass or fail result.",
+		})
+	default:
+		report.AddCheck(Check{
+			ID: "evidence.scenarios", Category: "evidence", Status: StatusPass,
+			Title:  "Recorded device scenarios passed",
+			Detail: fmt.Sprintf("%d scenario(s) marked pass", len(statuses)),
 		})
 	}
 
 	var incomplete []string
 	for _, scenario := range evidence.Scenarios {
 		id := strings.TrimSpace(scenario.ID)
-		if strings.ToLower(strings.TrimSpace(scenario.Status)) != StatusPass {
+		if !strings.EqualFold(strings.TrimSpace(scenario.Status), StatusPass) {
 			continue
 		}
 		if strings.TrimSpace(scenario.Expected) == "" || strings.TrimSpace(scenario.Actual) == "" {
@@ -258,24 +265,19 @@ func appendEvidenceChecks(report *Report, opts Options, now time.Time) {
 		})
 	}
 
-	capabilities := 0
+	var notes []string
 	for _, capability := range evidence.Positioning.UniqueCapabilities {
-		if strings.TrimSpace(capability) != "" {
-			capabilities++
-		}
+		notes = append(notes, strings.TrimSpace(capability))
 	}
+	capabilities := len(dedupe(notes))
 	if capabilities < 2 {
-		status := StatusWarn
-		if opts.RequireEvidence {
-			status = StatusFail
-		}
 		report.AddCheck(Check{
 			ID:             "product.differentiation",
 			Category:       "product",
-			Status:         status,
-			Title:          "Differentiation evidence is weak or missing",
-			Detail:         "The positioning section declares fewer than two concrete unique capabilities.",
-			Recommendation: "If using team evidence, document at least two user-visible capabilities beyond a simple record list and include them in store review notes.",
+			Status:         StatusInfo,
+			Title:          "Consider adding product differentiation notes",
+			Detail:         "The optional positioning section has fewer than two distinct notes.",
+			Recommendation: "Describe the app's distinctive user-visible capabilities when relevant to review.",
 		})
 	} else {
 		report.AddCheck(Check{

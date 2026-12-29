@@ -33,7 +33,7 @@ type appConfig struct {
 	App struct {
 		BundleName  string `json:"bundleName"`
 		VersionName string `json:"versionName"`
-		VersionCode int64  `json:"versionCode"`
+		VersionCode *int64 `json:"versionCode"`
 	} `json:"app"`
 }
 
@@ -50,50 +50,58 @@ type projectState struct {
 func inspectProject(opts Options) (projectState, error) {
 	info, err := project.Detect(opts.Root, opts.HarmonyDir)
 	if err != nil {
-		return projectState{}, err
+		return projectState{info: info}, err
 	}
-	if !info.Detected || info.HarmonyRoot == "" {
+	if !info.Detected {
 		return projectState{}, errors.New("no HarmonyOS project detected")
 	}
 
 	state := projectState{info: info}
 	state.uniAppConfigOnly = info.Framework == "uniapp" && filepath.Base(info.ManifestPath) == "manifest.json"
 	appPath := filepath.Join(info.HarmonyRoot, "AppScope", "app.json5")
-	if state.uniAppConfigOnly {
+	if state.uniAppConfigOnly && info.HarmonyRoot != "" {
 		// Only a missing native manifest is expected. Do not hide an unreadable
 		// file, a broken symlink or an app.json5 directory behind the fallback.
 		if _, err := os.Lstat(appPath); !errors.Is(err, os.ErrNotExist) {
-			return projectState{}, fmt.Errorf("cannot use uni-app configuration with inaccessible native manifest %s", appPath)
+			return state, fmt.Errorf("cannot use uni-app configuration with inaccessible native manifest %s", appPath)
 		}
+	}
+	if state.uniAppConfigOnly {
 		var manifest struct {
 			VersionName string       `json:"versionName"`
 			VersionCode json5.Number `json:"versionCode"`
 		}
 		if err := readJSON5(info.ManifestPath, &manifest); err != nil {
-			return projectState{}, fmt.Errorf("read uni-app manifest.json: %w", err)
+			return state, fmt.Errorf("read uni-app manifest.json: %w", err)
 		}
 		state.app.App.BundleName = info.BundleName
 		state.app.App.VersionName = strings.TrimSpace(manifest.VersionName)
 		if manifest.VersionCode != "" {
 			code, err := manifest.VersionCode.Int64()
-			if err != nil || code <= 0 {
-				return projectState{}, errors.New("uni-app manifest.json versionCode must be a positive integer")
+			if err != nil || code < 0 || code > 2147483647 {
+				return state, errors.New("uni-app manifest.json versionCode must be an integer in [0, 2147483647]")
 			}
-			state.app.App.VersionCode = code
+			state.app.App.VersionCode = &code
 		}
+	} else if info.HarmonyRoot == "" {
+		return state, errors.New("missing native HarmonyOS project root")
 	} else if err := readJSON5(appPath, &state.app); err != nil {
-		return projectState{}, fmt.Errorf("read AppScope/app.json5: %w", err)
+		return state, fmt.Errorf("read AppScope/app.json5: %w", err)
+	}
+	if info.HarmonyRoot == "" {
+		return state, nil // uni-app before harmony-configs/ has been generated
 	}
 	if err := state.readModuleConfigs(); err != nil {
-		return projectState{}, err
+		return state, err
 	}
 	permissionSet := map[string]bool{}
 	for _, m := range state.modules {
 		for _, p := range m.Module.RequestPermissions {
 			name := strings.TrimSpace(p.Name)
-			if name != "" {
-				permissionSet[name] = true
+			if name == "" {
+				return state, errors.New("module.requestPermissions entry is missing its name")
 			}
+			permissionSet[name] = true
 		}
 	}
 	for name := range permissionSet {
@@ -105,7 +113,7 @@ func inspectProject(opts Options) (projectState, error) {
 
 func (state *projectState) readModuleConfigs() error {
 	harmonyRoot := state.info.HarmonyRoot
-	err := filepath.WalkDir(harmonyRoot, func(path string, d fs.DirEntry, walkErr error) error {
+	err := walkProject(harmonyRoot, true, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
@@ -118,21 +126,17 @@ func (state *projectState) readModuleConfigs() error {
 			}
 			return nil
 		}
-		if state.uniAppConfigOnly && !state.hasMainSource && isSourceFile(path) && isMainSource(path, harmonyRoot) {
+		if state.uniAppConfigOnly && !state.hasMainSource && releaseSource(path) && isMainSource(path, harmonyRoot) {
 			state.hasMainSource = true
 		}
-		if d.Name() != "module.json5" {
-			return nil
-		}
-		slash := filepath.ToSlash(path)
-		if !strings.Contains(slash, "/src/main/") && !strings.HasPrefix(slash, "src/main/") {
+		if d.Name() != "module.json5" || !isModuleManifest(path, harmonyRoot) {
 			return nil
 		}
 		var cfg moduleConfig
-		if err := readJSON5(path, &cfg); err != nil {
-			return fmt.Errorf("read %s: %w", path, err)
+		if readErr := readJSON5(path, &cfg); readErr != nil {
+			return fmt.Errorf("read %s: %w", path, readErr)
 		}
-		if cfg.Module.Name == "" {
+		if strings.TrimSpace(cfg.Module.Name) == "" {
 			return fmt.Errorf("module manifest %s has no module.name", path)
 		}
 		state.modules = append(state.modules, cfg)
@@ -142,12 +146,20 @@ func (state *projectState) readModuleConfigs() error {
 	return err
 }
 
+func isModuleManifest(path, root string) bool {
+	rel, err := filepath.Rel(root, path)
+	return err == nil && strings.HasSuffix("/"+filepath.ToSlash(rel), "/src/main/module.json5")
+}
+
 func readJSON5(path string, dest any) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	return json5.Unmarshal(bytes.TrimPrefix(data, []byte{0xef, 0xbb, 0xbf}), dest)
+	if json5.Unmarshal(bytes.TrimPrefix(data, []byte{0xef, 0xbb, 0xbf}), dest) != nil {
+		return errors.New("invalid JSON5 or configuration field type")
+	}
+	return nil
 }
 
 func projectCheck(state projectState) Check {
@@ -156,7 +168,7 @@ func projectCheck(state projectState) Check {
 			return Check{ID: "project.identity", Category: "project", Status: StatusFail,
 				Title: "uni-app manifest.json is missing the HarmonyOS bundleName"}
 		}
-		if state.app.App.VersionName == "" || state.app.App.VersionCode == 0 {
+		if state.app.App.VersionName == "" || state.app.App.VersionCode == nil {
 			return Check{ID: "project.identity", Category: "project", Status: StatusSkip,
 				Title: "uni-app manifest.json does not declare complete version metadata"}
 		}
@@ -173,13 +185,14 @@ func projectCheck(state projectState) Check {
 			Recommendation: "Confirm the HarmonyOS project root and module layout before packaging.",
 		}
 	}
-	if state.app.App.BundleName == "" || state.app.App.VersionName == "" || state.app.App.VersionCode <= 0 {
+	code := state.app.App.VersionCode
+	if strings.TrimSpace(state.app.App.BundleName) == "" || strings.TrimSpace(state.app.App.VersionName) == "" || code == nil || *code < 0 || *code > 2147483647 {
 		return Check{
 			ID:             "project.identity",
 			Category:       "project",
 			Status:         StatusFail,
-			Title:          "Application identity or version metadata is incomplete",
-			Recommendation: "Set bundleName, versionName and a positive versionCode in AppScope/app.json5.",
+			Title:          "Application identity or version metadata is missing or invalid",
+			Recommendation: "Set bundleName, versionName and an integer versionCode in [0, 2147483647] in AppScope/app.json5.",
 		}
 	}
 	return Check{
@@ -187,6 +200,6 @@ func projectCheck(state projectState) Check {
 		Category: "project",
 		Status:   StatusPass,
 		Title:    "Project identity and module manifests are readable",
-		Detail:   fmt.Sprintf("%s %s (%d), %d main module(s)", state.app.App.BundleName, state.app.App.VersionName, state.app.App.VersionCode, len(state.modules)),
+		Detail:   fmt.Sprintf("%s %s (%d), %d main module(s)", state.app.App.BundleName, state.app.App.VersionName, *code, len(state.modules)),
 	}
 }

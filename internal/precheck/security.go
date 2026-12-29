@@ -4,199 +4,178 @@
 package precheck
 
 import (
+	"bytes"
+	"encoding/pem"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/titanous/json5"
 )
 
-type signingMaterialInfo struct {
-	Present        bool
-	PasswordFields int
-}
-
 func appendSigningChecks(report *Report, state projectState) {
-	info := inspectSigningMaterial(state.info.BuildProfilePath)
-	switch {
-	case state.uniAppConfigOnly && state.info.BuildProfilePath == "":
-		report.AddCheck(Check{
-			ID:       "security.signing_material",
-			Category: "security",
-			Status:   StatusSkip,
-			Title:    "No native uni-app build-profile.json5 is available to inspect",
-		})
-	case !info.Present:
-		report.AddCheck(Check{
-			ID:       "security.signing_material",
-			Category: "security",
-			Status:   StatusPass,
-			Title:    "No signing material was found in build-profile.json5",
-		})
-	case trackedInGit(state.info.Root, state.info.BuildProfilePath):
-		detail := "Signing-related fields are present in a build-profile.json5 that is tracked by Git."
-		if info.PasswordFields > 0 {
-			detail += " Password-like fields were also detected."
-		}
-		report.AddCheck(Check{
-			ID:             "security.signing_material",
-			Category:       "security",
-			Status:         StatusFail,
-			Title:          "Signing configuration in build-profile.json5 is tracked by Git",
-			Detail:         detail,
-			Recommendation: "Remove signing configuration and secrets from version control, rotate any exposed credentials, and keep private material outside the repository.",
-		})
-	default:
-		detail := "Local signing-related fields are present, but build-profile.json5 is not tracked by Git or its tracking status could not be verified."
-		if info.PasswordFields > 0 {
-			detail += " Password-like fields were detected; do not commit or publish this file."
-		}
-		report.AddCheck(Check{
-			ID:             "security.signing_material",
-			Category:       "security",
-			Status:         StatusWarn,
-			Title:          "Local signing configuration is present in build-profile.json5",
-			Detail:         detail,
-			Recommendation: "Keep build-profile.json5 signing fields, password material and local signing files out of commits and CI artifacts.",
-		})
-	}
-
-	harmonyOpsDir := filepath.Join(state.info.Root, ".harmony-ops")
-	if _, err := os.Stat(harmonyOpsDir); err == nil && !harmonyOpsIgnored(state.info.Root) {
-		report.AddCheck(Check{
-			ID:             "security.harmony_ops_ignore",
-			Category:       "security",
-			Status:         StatusFail,
-			Title:          "Local .harmony-ops state is tracked or not fully ignored",
-			Recommendation: "Check 'git ls-files -- .harmony-ops' for tracked data and ensure '/.harmony-ops/' is ignored before committing.",
-		})
-	} else {
-		report.AddCheck(Check{
-			ID:       "security.harmony_ops_ignore",
-			Category: "security",
-			Status:   StatusPass,
-			Title:    "Local credential state is not exposed to version control",
-		})
-	}
+	report.AddCheck(signingMaterialCheck(state))
+	report.AddCheck(harmonyOpsIgnoreCheck(state.info.Root))
 }
 
-func inspectSigningMaterial(path string) signingMaterialInfo {
-	if path == "" {
-		return signingMaterialInfo{}
+func signingMaterialCheck(state projectState) Check {
+	check := Check{ID: "security.signing_material", Category: "security"}
+	versions := inspectVersionedCredentials(state.info.HarmonyRoot, "build-profile.json5")
+	if len(versions.sources) > 0 {
+		return exposedCredentials(check, "build-profile.json5", versions.sources)
 	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return signingMaterialInfo{}
+	path := state.info.BuildProfilePath
+	local := credentialAbsent
+	if path != "" {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			local = credentialUnknown
+		} else {
+			local = inspectCredentials(data, false)
+		}
+	}
+	switch {
+	case local == credentialFound:
+		check.Status = StatusWarn
+		check.Title = "A signing credential value was found in the working copy of build-profile.json5"
+		check.Detail = "The build profile is untracked or outside Git."
+		if versions.tracked {
+			check.Detail = "The working copy differs from the Git snapshots. Review unstaged changes."
+		}
+		if versions.incomplete {
+			check.Detail = "Git exposure could not be fully verified."
+		}
+		check.Recommendation = "Keep local signing credentials out of commits, logs and shared build artifacts."
+	case versions.incomplete || local == credentialUnknown:
+		check.Status = StatusWarn
+		check.Title = "Signing credentials could not be fully inspected"
+		check.Recommendation = "Check the working copy, Git index and HEAD locally without exposing their contents."
+	case state.uniAppConfigOnly && path == "" && !versions.tracked:
+		check.Status = StatusSkip
+		check.Title = "No native uni-app build-profile.json5 is available to inspect"
+	default:
+		check.Status = StatusPass
+		check.Title = "No literal signing credentials detected in build-profile.json5"
+	}
+	return check
+}
+
+func harmonyOpsIgnoreCheck(root string) Check {
+	check := Check{ID: "security.harmony_ops_ignore", Category: "security"}
+	versions := inspectVersionedCredentials(root, ".harmony-ops")
+	if len(versions.sources) > 0 {
+		return exposedCredentials(check, ".harmony-ops", versions.sources)
+	}
+	_, err := os.Lstat(filepath.Join(root, ".harmony-ops"))
+	if versions.tracked || versions.incomplete || (!os.IsNotExist(err) && !harmonyOpsIgnored(root)) {
+		check.Status = StatusWarn
+		check.Title = "Git protection of .harmony-ops is incomplete or could not be verified"
+		check.Recommendation = "Review tracked files and ignore rules. Keep private assets out of Git even when sharing project settings."
+	} else {
+		check.Status = StatusPass
+		check.Title = "No exposed .harmony-ops files detected"
+	}
+	return check
+}
+
+func exposedCredentials(check Check, target string, sources []string) Check {
+	check.Status = StatusFail
+	check.Title = "Credential values in " + target + " are present in Git"
+	check.Detail = "Detected in: " + strings.Join(sources, ", ") + ". No credential values are shown."
+	check.Evidence = sources
+	check.Recommendation = "Remove credentials from the index and repository, rotate exposed credentials and review history before sharing."
+	return check
+}
+
+type credentialResult int
+
+const (
+	credentialAbsent credentialResult = iota
+	credentialUnknown
+	credentialFound
+)
+
+func credentialFile(path string) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".json", ".json5", ".pem", ".key":
+		return true
+	}
+	return false
+}
+
+func inspectCredentials(data []byte, privateStore bool) credentialResult {
+	if privateStore {
+		for block, rest := pem.Decode(data); block != nil; block, rest = pem.Decode(rest) {
+			if strings.HasSuffix(block.Type, "PRIVATE KEY") && len(block.Bytes) > 0 {
+				return credentialFound
+			}
+		}
 	}
 	var root map[string]any
-	if json5.Unmarshal(data, &root) != nil {
-		return signingMaterialInfo{}
+	if err := json5.Unmarshal(bytes.TrimPrefix(data, []byte{0xef, 0xbb, 0xbf}), &root); err != nil {
+		return credentialUnknown
 	}
-	present, passwordFields := signingFields(root)
-	return signingMaterialInfo{Present: present, PasswordFields: passwordFields}
+	return inspectCredentialFields(root, privateStore)
 }
 
-func signingFields(value any) (bool, int) {
-	present := false
-	passwordFields := 0
+func inspectCredentialFields(value any, signing bool) credentialResult {
+	result := credentialAbsent
 	switch v := value.(type) {
 	case map[string]any:
 		for key, child := range v {
-			lower := strings.ToLower(key)
-			switch lower {
-			case "signingconfigs":
-				if nonEmpty(child) {
-					present = true
+			field := strings.ReplaceAll(strings.ToLower(key), "_", "")
+			switch field {
+			case "storepassword", "keypassword", "privatekey", "clientsecret", "accesstoken", "refreshtoken", "oauth2token", "password", "passphrase":
+				if !signing && (field == "password" || field == "passphrase") {
+					continue
 				}
-			case "storepassword", "keypassword":
-				if nonEmpty(child) {
-					present = true
-					if _, ok := child.(string); ok {
-						passwordFields++
+				if text, ok := child.(string); ok {
+					if field == "privatekey" && isKeyFileReference(text) {
+						continue
 					}
+					if !credentialPlaceholder(text) {
+						return credentialFound
+					}
+				} else if child != nil {
+					result = max(result, credentialUnknown)
 				}
-			case "keyalias", "signalg", "profile":
-				if nonEmpty(child) {
-					present = true
-				}
+			default:
+				result = max(result, inspectCredentialFields(child, signing || field == "signingconfigs"))
 			}
-			childPresent, childPasswords := signingFields(child)
-			present = present || childPresent
-			passwordFields += childPasswords
 		}
 	case []any:
 		for _, child := range v {
-			childPresent, childPasswords := signingFields(child)
-			present = present || childPresent
-			passwordFields += childPasswords
+			result = max(result, inspectCredentialFields(child, signing))
 		}
 	}
-	return present, passwordFields
+	return result
 }
 
-func nonEmpty(value any) bool {
-	switch v := value.(type) {
-	case nil:
-		return false
-	case string:
-		return strings.TrimSpace(v) != ""
-	case []any:
-		return len(v) > 0
-	case map[string]any:
-		return len(v) > 0
-	default:
+// A path to a private key is not the key itself.
+func isKeyFileReference(value string) bool {
+	switch strings.ToLower(filepath.Ext(strings.TrimSpace(value))) {
+	case ".pem", ".key", ".p12", ".pfx":
 		return true
 	}
-}
-
-func trackedInGit(root, path string) bool {
-	if root == "" || path == "" {
-		return false
-	}
-	rel, err := filepath.Rel(root, path)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return false
-	}
-	cmd := exec.Command("git", "-C", root, "ls-files", "--error-unmatch", "--", filepath.ToSlash(rel))
-	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
-	return cmd.Run() == nil
-}
-
-func harmonyOpsIgnored(root string) bool {
-	// Ask Git about both tracked and unignored files, including exceptions to
-	// the wildcard written by config.Store.Init. The ignore file itself is safe.
-	cmd := exec.Command("git", "-C", root, "ls-files", "--cached", "--others", "--exclude-standard", "--", ".harmony-ops", ":(exclude).harmony-ops/.gitignore")
-	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
-	if exposed, err := cmd.Output(); err == nil {
-		if len(exposed) != 0 {
-			return false
-		}
-		// An empty directory also needs an effective rule for new settings.
-		check := exec.Command("git", "-C", root, "check-ignore", "-q", "--", ".harmony-ops/project.json")
-		check.Env = cmd.Env
-		return check.Run() == nil
-	}
-
-	// Projects may be configured before git init or on machines without Git.
-	local, err := os.ReadFile(filepath.Join(root, ".harmony-ops", ".gitignore"))
-	return (err == nil && strings.TrimSpace(string(local)) == "*") || gitignoreMentionsHarmonyOps(root)
-}
-
-func gitignoreMentionsHarmonyOps(root string) bool {
-	data, err := os.ReadFile(filepath.Join(root, ".gitignore"))
-	if err != nil {
-		return false
-	}
-	for _, line := range strings.Split(string(data), "\n") {
-		trimmed := strings.TrimSpace(line)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "!") {
-			continue
-		}
-		normalized := strings.Trim(trimmed, "/")
-		if normalized == ".harmony-ops" || normalized == "**/.harmony-ops" {
-			return true
-		}
-	}
 	return false
+}
+
+// Match entire references only. A value containing a dollar sign, an env-like
+// substring, or a literal fallback is not automatically a placeholder.
+var credentialReference = regexp.MustCompile(
+	`(?i)^(?:` +
+		`\$\{(?:env:)?[\w.]+\}|\$[a-z_]\w*|\$env\{\w+\}|\$\(\w+\)|%\w+%|\$?\{\{\s*[\w.]+\s*\}\}|` +
+		`(?:process\.)?env(?:[.:]\w+|\[['"]\w+['"]\])|(?:(?:system\.)?getenv|env)\(\s*['"]\w+['"]\s*\)|` +
+		`<[^<>]+>|__\w+__|(?:your|replace[_-]with)[_-][\w-]+|\*+|x{3,}` +
+		`)$`,
+)
+
+func credentialPlaceholder(value string) bool {
+	value = strings.TrimSpace(value)
+	switch strings.ToLower(value) {
+	case "", "redacted", "placeholder", "changeme", "change_me", "replace_me", "replace-me":
+		return true
+	}
+	return credentialReference.MatchString(value)
 }

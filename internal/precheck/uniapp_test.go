@@ -56,7 +56,7 @@ func TestUniAppChecksAvailableNativeInputs(t *testing.T) {
 	report := Run(Options{Root: root})
 	if report.Project.VersionCode != 100 || report.Project.Modules != 1 ||
 		!hasCheck(report, "privacy.sensitive_permissions", StatusWarn) ||
-		!hasCheck(report, "privacy.special_api_manifest", StatusFail) ||
+		!hasCheck(report, "privacy.special_api_manifest", StatusWarn) ||
 		!hasCheck(report, "testing.device_source", StatusPass) {
 		t.Fatalf("available uni-app inputs were ignored: %+v", report)
 	}

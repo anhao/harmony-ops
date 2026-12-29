@@ -220,13 +220,12 @@ func TestRunFindsChainedBindSheetPrivacyAndSigningRisks(t *testing.T) {
 		"interaction.chained_bind_sheet",
 		"privacy.special_api_manifest",
 		"privacy.offline_claim_conflict",
-		"security.signing_material",
 	} {
-		if !hasCheck(report, id, StatusFail) {
-			t.Errorf("expected %s to fail; checks=%+v", id, report.Checks)
+		if !hasCheck(report, id, StatusWarn) {
+			t.Errorf("expected %s to warn, got %s", id, checkStatus(report, id))
 		}
 	}
-	if report.Status != StatusFail || report.Score >= 100 {
+	if !hasCheck(report, "security.signing_material", StatusFail) || report.Summary.Fail != 1 || report.Status != StatusFail || report.Score >= 100 {
 		t.Fatalf("expected blocked report: %+v", report)
 	}
 }
@@ -244,7 +243,7 @@ func TestPACSpecialAPIsWithUTF8BOM(t *testing.T) {
 	}
 }
 
-func TestPACManifestMissingUsedSpecialAPIFails(t *testing.T) {
+func TestPACManifestMissingUsedSpecialAPIWarns(t *testing.T) {
 	root := writeMinimalProject(t)
 	writeTestFile(t, root, "AppScope/pac.json5", `{
   "specialAPIs": [{
@@ -256,8 +255,8 @@ func TestPACManifestMissingUsedSpecialAPIFails(t *testing.T) {
 
 	report := Run(Options{Root: root, Now: time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC)})
 	if !hasCheck(report, "privacy.pac_manifest", StatusPass) ||
-		!hasCheck(report, "privacy.special_api_manifest", StatusFail) {
-		t.Fatalf("expected valid PAC plus missing special API failure: %+v", report.Checks)
+		!hasCheck(report, "privacy.special_api_manifest", StatusWarn) {
+		t.Fatalf("expected valid PAC plus missing special API warning: %+v", report.Checks)
 	}
 }
 
@@ -358,13 +357,13 @@ func TestProjectConfigIgnoreInPrecheck(t *testing.T) {
 	check(StatusPass)
 	writeTestFile(t, root, ".harmony-ops/local.json", "{}")
 	writeTestFile(t, root, ".harmony-ops/.gitignore", "*\n!local.json\n")
-	check(StatusFail)
+	check(StatusWarn)
 	// Already tracked files remain exposed even after adding a directory rule.
 	if err := exec.Command("git", "-C", root, "add", "--", ".harmony-ops/local.json").Run(); err != nil {
 		t.Fatal(err)
 	}
 	writeTestFile(t, root, ".gitignore", "/.harmony-ops/\n")
-	check(StatusFail)
+	check(StatusWarn)
 }
 
 func TestAppPackageRequiresOuterSignature(t *testing.T) {
@@ -375,20 +374,20 @@ func TestAppPackageRequiresOuterSignature(t *testing.T) {
 		"<hap sign block>",
 	)
 	writeAppArchive(t, root, "build/outputs/default/app-test-unsigned.app", signedInnerHAP, "", "")
-	report := Run(Options{Root: root, Now: time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC)})
+	report := Run(Options{Root: root, PackagePath: "build/outputs/default/app-test-unsigned.app", Now: time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC)})
 	if !hasCheck(report, "package.app_outer_signature", StatusFail) {
 		t.Fatalf("a signed inner HAP stored in an unsigned .app must not satisfy outer-signature check: %+v", report.Checks)
 	}
 
 	writeAppArchive(t, root, "build/outputs/default/app-test-unsigned.app", []byte("{}"), "<hap sign block>", "")
-	report = Run(Options{Root: root, Now: time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC)})
+	report = Run(Options{Root: root, PackagePath: "build/outputs/default/app-test-unsigned.app", Now: time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC)})
 	if !hasCheck(report, "package.app_outer_signature", StatusPass) {
 		t.Fatalf("outer-signed V3 .app must pass: %+v", report.Checks)
 	}
 
 	writeAppArchive(t, root, "build/outputs/default/app-test-signed.app", []byte("{}"), "HAP Sig Block 42", "zip comment")
 	writeAppArchive(t, root, "build/outputs/default/app-test-unsigned.app", []byte("{}"), "", "")
-	report = Run(Options{Root: root, Now: time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC)})
+	report = Run(Options{Root: root, PackagePath: "build/outputs/default/app-test-signed.app", Now: time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC)})
 	if !hasCheck(report, "package.app_outer_signature", StatusPass) {
 		t.Fatalf("unsigned intermediates must not block when a signed V2 .app with ZIP comment exists: %+v", report.Checks)
 	}
@@ -447,22 +446,14 @@ const note = "ctime .mtime fs.stat preferences.getPreferences"
 	}
 }
 
-func TestFileTimestampWithoutImportWarnsAndWithImportFails(t *testing.T) {
+func TestBusinessTimestampIsNotAnSDKResult(t *testing.T) {
 	root := writeMinimalProject(t)
-	writeTestFile(t, root, "entry/src/main/ets/pages/Index.ets", `const stamp = record.mtime`)
-	report := Run(Options{Root: root, Now: time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC)})
-	if !hasCheck(report, "privacy.special_api_manifest", StatusWarn) {
-		t.Fatalf("an ambiguous member access without a file API import should warn, not block: %+v", report.Checks)
-	}
-
-	writeTestFile(t, root, "entry/src/main/ets/pages/Index.ets", `
-import fs from '@ohos.file.fs'
-const stamp = record.mtime
-console.log(fs)
-`)
-	report = Run(Options{Root: root, Now: time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC)})
-	if !hasCheck(report, "privacy.special_api_manifest", StatusFail) {
-		t.Fatalf("member access with a file API import should be high-confidence: %+v", report.Checks)
+	for _, prefix := range []string{"", "import fs from '@ohos.file.fs';"} {
+		writeTestFile(t, root, "entry/src/main/ets/pages/Index.ets", prefix+"const stamp = record.mtime")
+		report := Run(Options{Root: root})
+		if got := checkStatus(report, "privacy.special_api_manifest"); got != "" {
+			t.Errorf("unrelated mtime with %q triggered %s", prefix, got)
+		}
 	}
 }
 
@@ -494,7 +485,7 @@ func TestTestSourceScanSkipsDependencies(t *testing.T) {
 	now := time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC)
 
 	report := Run(Options{Root: root, Now: now})
-	if !hasCheck(report, "testing.device_source", StatusWarn) {
+	if !hasCheck(report, "testing.device_source", StatusInfo) {
 		t.Fatalf("dependency and build directories must not count as project ohosTest sources: %+v", report.Checks)
 	}
 
@@ -512,7 +503,7 @@ func TestProjectClaimsOfflineUsesGenericPrivacyDocs(t *testing.T) {
 	writeTestFile(t, root, "docs/privacy-policy.md", "本应用完全离线运行。\n")
 
 	report := Run(Options{Root: root, Now: time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC)})
-	if !hasCheck(report, "privacy.offline_claim_conflict", StatusFail) {
+	if !hasCheck(report, "privacy.offline_claim_conflict", StatusWarn) {
 		t.Fatalf("generic privacy-policy docs should participate in offline-claim conflicts: %+v", report.Checks)
 	}
 }

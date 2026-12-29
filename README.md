@@ -36,7 +36,7 @@
 | 功能模块 | 命令组 | 核心能力 | 鉴权凭证 |
 |---|---|---|---|
 | **环境与工程体检** | `doctor` | 一键只读检查工程框架、包名、凭证有效性、默认证书与 Profile 有效期预警、Keystore 与 Skill 状态；`--verify` 做在线连通性探测 | 本地 / 可选在线 |
-| **审核风险预检** | `precheck` | 离线检查工程与 PAC/权限、签名配置风险、`.app` 外层签名块、ArkUI 链式弹层冲突和设备测试源；可选读取真机验收证据与差异化能力；`--strict` 将警告升级为阻断，`--online` 合并版本状态、商店更新文案和隐私政策绑定状态 | 本地 / 可选在线 |
+| **审核风险预检** | `precheck` | 离线检查工程与 PAC/权限、签名凭证的 Git 状态、`--package` 指定的发布包、ArkUI 链式弹层风险和设备测试源；可选读取真机验收证据。`--strict` 对警告也返回非零，`--online` 合并版本状态、商店更新文案和隐私政策绑定状态 | 本地 / 可选在线 |
 | **应用与商店资料** | `app` | 列出应用（`list`）、包名查 App ID（`resolve`）、快捷建应用（`create`）、**内置华为官方分类 ID 查询**（`categories`）、基础资料与文案截图、**免浏览器创建并绑定托管隐私政策**（`privacy-create`）、**一步上传并绑定受限权限使用场景视频**（`permission-video`）、**`pac.json5` 隐私清单生成与离线校验**（`pac-init` / `pac-check`）、**免浏览器年龄分级**（`age-rating`，内置 41 题中文应用问卷）、按标签查资质（`required-qualifications --tag-id`）、**审拒问题工单**（`issues`）、预约/分阶段、撤审、下架 | Service Account / API Client（年龄分级仅 API Client） |
 | **版本状态与提审** | `release` | 查各版本状态（`status`）、**只读提审前检查**（`check`）、校验后安全提交商用审核（`submit`，支持预约与分阶段） | Service Account / API Client |
 | **传包与素材上传** | `upload` | 上传商用 `.app` 包/测试包/商店素材；`upload file` 预传自动暂存记录（`upload list` / `upload prune`）；`upload bind` 与 `upload file --bind-package`（支持 `--reuse-staged` 防重传）复用 `objectId` 关联版本并轮询编译结果 | Service Account / API Client |
@@ -180,8 +180,11 @@ harmony-ops config set app-id APP_ID    # 绑定当前工程默认 App ID
 ### 提交前审核风险预检
 
 ```sh
-# 离线扫描：不需要凭证，不签名、不上传
+# 离线只读，无需凭证
 harmony-ops precheck
+
+# 明确指定本次准备上传的发布包
+harmony-ops precheck --package build/outputs/release/app-release-signed.app
 
 # 可选：要求本地真机验收证据，关键场景全部状态为 pass
 harmony-ops precheck --require-evidence \
@@ -192,7 +195,9 @@ harmony-ops precheck --require-evidence \
 harmony-ops precheck --online --strict
 ```
 
-预检输出 JSON，逐项给出 `pass`/`warn`/`fail`/`skip`、证据位置与整改建议，并计算 0–100 的 readiness score。未传 `--evidence`、`--require-evidence` 或 `--scenario` 时，团队成员私有的验收证据检查默认 `skip`；它不替代华为审核，也不会修改工程或提交版本。真机证据格式与边界见[审核预检指南](docs/review-precheck.md)。
+默认仅 `fail` 返回非零退出码，`--strict` 也拦截 `warn`。`info` 是建议，不扣分，在任何模式下都不阻断。`pass` 和 `skip` 分别表示检查通过和跳过。JSON 报告包含证据位置、处理建议、分项计数和 0–100 分的参考评分。
+
+未指定目标包时仅提示候选，历史包不能证明本次发布包已签名。缺少 PAC、疑似特殊 API 漏声明或同一调用链重复绑定弹层需要人工复核。签名凭证只有在 Git 暂存区或 HEAD 中确认存在固定值才阻断。设备验收证据默认跳过。详见[预检指南、逐项等级变更及官方依据](docs/review-precheck.md)。
 
 ### 查询状态、审拒排查与运营报表
 

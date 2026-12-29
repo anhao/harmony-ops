@@ -12,14 +12,11 @@ import (
 
 func appendTestSourceChecks(report *Report, harmonyRoot string) {
 	found := 0
-	_ = filepath.WalkDir(harmonyRoot, func(path string, d fs.DirEntry, walkErr error) error {
+	_ = walkProject(harmonyRoot, true, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return nil
 		}
-		if d.IsDir() {
-			if path != harmonyRoot && skipBuildOrDependencyDir(d.Name()) {
-				return filepath.SkipDir
-			}
+		if !d.Type().IsRegular() {
 			return nil
 		}
 		rel, err := filepath.Rel(harmonyRoot, path)
@@ -36,9 +33,9 @@ func appendTestSourceChecks(report *Report, harmonyRoot string) {
 		report.AddCheck(Check{
 			ID:             "testing.device_source",
 			Category:       "testing",
-			Status:         StatusWarn,
+			Status:         StatusInfo,
 			Title:          "No ohosTest source was found",
-			Recommendation: "Add at least one device UI regression for the primary create/save flow.",
+			Recommendation: "Consider device regression tests for key flows in the appropriate framework.",
 		})
 		return
 	}
