@@ -18,6 +18,7 @@
 - 缺少隐私清单或特殊 API 声明不全时提示复核，清单格式错误仍阻断。仅声明联网权限、缺少设备测试源码或产品差异化说明不足时给出建议。
 
 ### Fixed
+- 修正变更日志中的 AtomGit 版本页链接，点击版本号可直接打开对应发布页。
 - 分别检查 Git 索引、HEAD 和工作区的签名配置。仅有配置名称、路径或明确占位符不再误报，工作区改动也不会掩盖已暂存的敏感值。
 - 特殊 API 扫描识别系统导入、别名及实际访问的字段，区分文件大小与时间戳。排除测试缓存和构建产物，单独标注已安装的直接生产依赖。
 - 离线声明检查考虑否定语义、局部功能和可选联网。连续 `bindSheet` 检查排除注释、字符串及不同组件的独立调用。
@@ -149,14 +150,14 @@
 ---
 
 [Unreleased]: https://atomgit.com/qq_15502821/harmony-ops/compare/v0.4.5...main
-[v0.4.5]: https://atomgit.com/qq_15502821/harmony-ops/releases/tag/v0.4.5
-[v0.4.4]: https://atomgit.com/qq_15502821/harmony-ops/releases/tag/v0.4.4
-[v0.4.3]: https://atomgit.com/qq_15502821/harmony-ops/releases/tag/v0.4.3
-[v0.4.2]: https://atomgit.com/qq_15502821/harmony-ops/releases/tag/v0.4.2
-[v0.4.1]: https://atomgit.com/qq_15502821/harmony-ops/releases/tag/v0.4.1
-[v0.4.0]: https://atomgit.com/qq_15502821/harmony-ops/releases/tag/v0.4.0
-[v0.3.1]: https://atomgit.com/qq_15502821/harmony-ops/releases/tag/v0.3.1
-[v0.3.0]: https://atomgit.com/qq_15502821/harmony-ops/releases/tag/v0.3.0
-[v0.2.1]: https://atomgit.com/qq_15502821/harmony-ops/releases/tag/v0.2.1
-[v0.2.0]: https://atomgit.com/qq_15502821/harmony-ops/releases/tag/v0.2.0
-[v0.1.0]: https://atomgit.com/qq_15502821/harmony-ops/releases/tag/v0.1.0
+[v0.4.5]: https://atomgit.com/qq_15502821/harmony-ops/releases/v0.4.5
+[v0.4.4]: https://atomgit.com/qq_15502821/harmony-ops/releases/v0.4.4
+[v0.4.3]: https://atomgit.com/qq_15502821/harmony-ops/releases/v0.4.3
+[v0.4.2]: https://atomgit.com/qq_15502821/harmony-ops/releases/v0.4.2
+[v0.4.1]: https://atomgit.com/qq_15502821/harmony-ops/releases/v0.4.1
+[v0.4.0]: https://atomgit.com/qq_15502821/harmony-ops/releases/v0.4.0
+[v0.3.1]: https://atomgit.com/qq_15502821/harmony-ops/releases/v0.3.1
+[v0.3.0]: https://atomgit.com/qq_15502821/harmony-ops/releases/v0.3.0
+[v0.2.1]: https://atomgit.com/qq_15502821/harmony-ops/releases/v0.2.1
+[v0.2.0]: https://atomgit.com/qq_15502821/harmony-ops/releases/v0.2.0
+[v0.1.0]: https://atomgit.com/qq_15502821/harmony-ops/releases/v0.1.0

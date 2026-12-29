@@ -82,7 +82,7 @@ go test -race ./...
    go build -o bin/harmony-ops ./cmd/harmony-ops
    ```
 4. 在 AtomGit（或 GitHub）发起 Pull Request，描述清楚**背景问题、改动点、本地验证方式**，并在需要时关联对应 Issue（如 `Fixes #12`）。
-5. 建议同时在 [CHANGELOG.md](CHANGELOG.md) 的 `## [Unreleased]` 下补充一行简明变更说明。
+5. 建议同时在 [CHANGELOG.md](CHANGELOG.md) 的 `## [Unreleased]` 下补充一行简明变更说明。发版时，AtomGit 版本页链接使用 `https://atomgit.com/qq_15502821/harmony-ops/releases/vX.Y.Z`，例如 [v0.4.4](https://atomgit.com/qq_15502821/harmony-ops/releases/v0.4.4)。安装脚本和同步脚本按版本查询时仍使用 OpenAPI 的 `/releases/tags/{tag}` 路径。
 
 ---
 
